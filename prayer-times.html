@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;700&display=swap" media="print" onload="this.media='all';">
-<title>🕌 مواقيت الصلاة v26.51</title>
+<title>🕌 مواقيت الصلاة v26.52</title>
 <!-- v26.11: بحث شامل في كل كتب الأحاديث — خيار «كل الكتب» افتراضياً في البحث مع تحميل الفهارس بالتوازي مرة واحدة لكل جلسة وعرض النتائج مجمّعة حسب الكتاب مع الانتقال المباشر لأي كتاب -->
 <!-- v13: طريقة الحساب (22 طريقة + مذهب العصر) + بحث عالمي عن المدن (Open-Meteo) + اسم الموقع التلقائي -->
 <!-- v14: بوصلة القبلة التفاعلية (حساس الاتجاه + زاوية القبلة الدقيقة نحو مكة) + الوضع الليلي/النهاري مع حفظ التفضيل -->
@@ -2195,7 +2195,7 @@ body.dark-mode *::-webkit-scrollbar-corner { background: #0f1f18; }
       <div class="header-ramadan" id="headerRamadanBox" style="display:none;"></div>
     </div>
     <div class="title-cell">
-      <h1 style="font-size:13px;font-weight:700;color:#065f46;">🕌 مواقيت الصلاة <span id="hdrAppVer" class="hdr-app-ver" style="font-size:9px;font-weight:700;color:inherit;background:rgba(6,95,70,.09);border:1px solid rgba(6,95,70,.16);border-radius:6px;padding:1px 5px;vertical-align:middle;white-space:nowrap;">v26.51</span></h1>
+      <h1 style="font-size:13px;font-weight:700;color:#065f46;">🕌 مواقيت الصلاة <span id="hdrAppVer" class="hdr-app-ver" style="font-size:9px;font-weight:700;color:inherit;background:rgba(6,95,70,.09);border:1px solid rgba(6,95,70,.16);border-radius:6px;padding:1px 5px;vertical-align:middle;white-space:nowrap;">v26.52</span></h1>
     </div>
   </div>
   <div class="header-row2">
@@ -2372,6 +2372,20 @@ body.dark-mode *::-webkit-scrollbar-corner { background: #0f1f18; }
       <div class="sec-title">🔔 تفعيل التنبيهات (الأذان، الدعاء، الإقامة، المنبه)</div>
       <div style="font-size:10px;color:#6b7280;margin-bottom:8px;">تفعيل/إلغاء لكل صلاة على حدة</div>
       <div id="alertToggles"></div>
+    </div>
+
+    <!-- v26.52: تنبيهات شهر رمضان قبل أذان الفجر -->
+    <div class="modal-section">
+      <div class="sec-title">🌙 تنبيهات شهر رمضان (قبل أذان الفجر)</div>
+      <div class="setting-box">
+        <span style="font-size:11px;color:#374151;">🌅 ها هو وقت السحور — قبل الفجر بساعة</span>
+        <button id="sahoorToggle" onclick="toggleRamadanSetting('sahoor')" style="font-size:9px;padding:3px 8px;border-radius:8px;border:1px solid #93c5fd;background:#dbeafe;color:#1d4ed8;cursor:pointer;min-width:44px;">مفعّل</button>
+      </div>
+      <div class="setting-box">
+        <span style="font-size:11px;color:#374151;">🕌 اقترب أذان الفجر — قبل الفجر بـ15 و10 و5 دقائق</span>
+        <button id="ektarabToggle" onclick="toggleRamadanSetting('ektarab')" style="font-size:9px;padding:3px 8px;border-radius:8px;border:1px solid #93c5fd;background:#dbeafe;color:#1d4ed8;cursor:pointer;min-width:44px;">مفعّل</button>
+      </div>
+      <div style="font-size:10px;color:#6b7280;margin-top:5px;">تعمل في شهر رمضان فقط — يبدأ تنبيه «اقترب أذان الفجر» فور انتهاء التنبيه الأساسي «باقي 15/10/5 دقيقة»</div>
     </div>
 
     <div class="modal-section">
@@ -2875,6 +2889,10 @@ body.dark-mode *::-webkit-scrollbar-corner { background: #0f1f18; }
   </div></div>
 </div>
 
+<!-- v26.52: عناصر صوت تنبيهات رمضان — قبل كتلة السكربت لتحصل initAudioSources على عنصرها وتربط المصدر المستضاف -->
+<audio id="ramadanSahoorAudio" preload="none"></audio>
+<audio id="ramadanFajrNearAudio" preload="none"></audio>
+
 <script>
 var _allA=document.getElementsByTagName("audio");for(var _i=0;_i<_allA.length;_i++)_allA[_i].volume=1.0;
 if (!('classList' in document.documentElement)) {
@@ -3005,7 +3023,10 @@ var loading = true, errorMsg = null;
 var audioEnabled = false, audioActivated = false;
 var dateCorrection = 0;
 var iqamaOffsets = {};
-var alertSettings = {}; 
+var alertSettings = {};
+// v26.52: تنبيهات شهر رمضان — ها هو وقت السحور (قبل أذان الفجر بـ60 دقيقة) واقترب أذان الفجر (قبل الفجر بـ15/10/5 دقائق)
+var ramadanAlertSettings = { sahoor: true, ektarab: true };
+var RAMADAN_EKTARAB_DELAY_MS = 12000; // «بعد التنبيه الأساسي مباشرة»: تأخير 12 ثانية حتى ينتهي صوت التنبيه الأساسي (باقي 15/10/5 دقيقة ≈ 10 ثوانٍ)
 var adhanPlayed, iqamaPlayedSet;
 var locError = null;
 // v25.54: حالة سلسلة تحديد الموقع — انظر requestLocation (سلسلة GPS→شبكة→آخر موقع معروف + قناة أصلية في APK)
@@ -5671,6 +5692,12 @@ function applyTimeOffsets() {
       if (typeof alertSettings[k].alarm === 'undefined') alertSettings[k].alarm = true;
     }
   }
+
+  // v26.52: تحميل إعدادات تنبيهات رمضان — مفعّلة افتراضياً
+  try { ramadanAlertSettings = JSON.parse(localStorage.getItem("ramadan-alert-settings") || "{}"); } catch(e) { ramadanAlertSettings = {}; }
+  if (!ramadanAlertSettings || typeof ramadanAlertSettings !== "object") ramadanAlertSettings = {};
+  if (typeof ramadanAlertSettings.sahoor === 'undefined') ramadanAlertSettings.sahoor = true;
+  if (typeof ramadanAlertSettings.ektarab === 'undefined') ramadanAlertSettings.ektarab = true;
   
   adhanPlayed = new SimpleSet();
   iqamaPlayedSet = new SimpleSet();
@@ -5735,6 +5762,35 @@ function calcRamadan(hY, hM, hD) {
   var months = hM < 9 ? 9 - hM : 12 - hM + 9;
   return { isRamadan: false, days: Math.ceil(months * HIJRI_MONTH_DAYS - hD) };
 }
+// v26.52: هل التاريخ الهجري (اليوم + dayOffset أيام) في شهر رمضان؟ — لتشغيل تنبيهات السحور واقتراب الفجر
+// يحاول أولاً قراءة التاريخ الهجري الحقيقي المخزّن لذلك اليوم (كاش جلب الغد/بعد الغد من Aladhan) —
+// وهذا يضبط ليلة أول رمضان عندما يكون الشعبان 29 يوماً — وإن لم يتوفر يقدّر بالتقريب الشهري (30 يوم) من تاريخ اليوم المعروض
+function isRamadanForOffset(dayOffset) {
+  try {
+    var off = dayOffset || 0;
+    if (off > 0) {
+      try {
+        var dOff = new Date();
+        dOff.setDate(dOff.getDate() + off);
+        var rawOff = localStorage.getItem(pKey(dOff));
+        if (rawOff) {
+          var jOff = JSON.parse(rawOff);
+          if (jOff && jOff.date && jOff.date.hijri && jOff.date.hijri.month && jOff.date.hijri.month.number) {
+            var cOff = correctHijri(parseInt(jOff.date.hijri.day), jOff.date.hijri.month.number, parseInt(jOff.date.hijri.year), dateCorrection);
+            return (cOff.month === 9);
+          }
+        }
+      } catch(e1) {}
+    }
+    if (!prayerData || !prayerData.date || !prayerData.date.hijri) return false;
+    var hd = prayerData.date.hijri;
+    var c = correctHijri(parseInt(hd.day), hd.month.number, parseInt(hd.year), dateCorrection);
+    var d = c.day + off, m = c.month, y = c.year;
+    while (d > 30) { d -= 30; m++; if (m > 12) { m = 1; y++; } }
+    return (m === 9);
+  } catch(e) { return false; }
+}
+function isRamadanToday() { return isRamadanForOffset(0); }
 
 // ===== FETCH =====
 function fetchPrayerTimes() {
@@ -5920,6 +5976,37 @@ function buildDayNativeAlarms(tObj, dayOffset, notifShift, nowMs, rc) {
             triggerAtMs: reminderMs, audioFile: reminders[r].audioFile, title: reminders[r].title, text: reminders[r].text,
             notifId: 3000 + notifShift + i * 10 + r, requestCode: rc.v++
           });
+        }
+      }
+    }
+
+    // v26.52: تنبيهات شهر رمضان — قبل أذان الفجر فقط: «ها هو وقت السحور» قبل الفجر بـ60 دقيقة،
+    // و«اقترب أذان الفجر» قبل الفجر بـ15/10/5 دقائق مباشرة بعد التنبيه الأساسي
+    if (k === "Fajr" && isRamadanForOffset(dayOffset)) {
+      if (ramadanAlertSettings.sahoor) {
+        var sahoorMs = prayerMs - 60 * 60 * 1000;
+        if (sahoorMs > nowMs) {
+          out.push({
+            triggerAtMs: sahoorMs, audioFile: "hanawaktalsahoor.mp3",
+            title: "🌙 ها هو وقت السحور — باقي ساعة على أذان الفجر", text: "وقت السحور",
+            notifId: 3500 + notifShift, requestCode: rc.v++
+          });
+        }
+      }
+      if (ramadanAlertSettings.ektarab) {
+        var ektOffsets = [15, 10, 5];
+        var ektUnits = { 15: "15 دقيقة", 10: "10 دقائق", 5: "5 دقائق" };
+        for (var er = 0; er < ektOffsets.length; er++) {
+          // «بعد التنبيه الأساسي مباشرة»: إذا كان منبه «باقي 15/10/5 دقيقة» مفعّلاً يؤجَّل التنبيه 12 ثانية
+          // حتى ينتهي صوت التنبيه الأساسي؛ وإن كان معطّلاً يطلَق فوراً على الموعد
+          var ektMs = prayerMs - ektOffsets[er] * 60 * 1000 + (set.alarm ? RAMADAN_EKTARAB_DELAY_MS : 0);
+          if (ektMs > nowMs) {
+            out.push({
+              triggerAtMs: ektMs, audioFile: "ektarabalfajr.mp3",
+              title: "🌙 اقترب أذان الفجر — بعد " + ektUnits[ektOffsets[er]], text: "اقترب أذان الفجر",
+              notifId: 3600 + notifShift + er, requestCode: rc.v++
+            });
+          }
         }
       }
     }
@@ -6630,7 +6717,8 @@ var GH_AUDIO_BASE = "https://raw.githubusercontent.com/ehessan1974-maker/prayer-
 var AUDIO_EL_FILES = [
   ["adhanAudio", "adhan.mp3"], ["iqamaAudio", "iqama.mp3"], ["duaAudio", "duaAudio.mp3"], ["shorouqAudio", "shorouq.mp3"],
   ["reminder15Audio", "baki-llsalat-15.mp3"], ["reminder10Audio", "baki-llsalat-10.mp3"], ["reminder5Audio", "baki-llsalat-5.mp3"],
-  ["shorouq15Audio", "baki-lshorouq-15.mp3"], ["shorouq10Audio", "baki-lshorouq-10.mp3"], ["shorouq5Audio", "baki-lshorouq-5.mp3"]
+  ["shorouq15Audio", "baki-lshorouq-15.mp3"], ["shorouq10Audio", "baki-lshorouq-10.mp3"], ["shorouq5Audio", "baki-lshorouq-5.mp3"],
+  ["ramadanSahoorAudio", "hanawaktalsahoor.mp3"], ["ramadanFajrNearAudio", "ektarabalfajr.mp3"]
 ];
 // التقاط رفض play() (سياسة التشغيل التلقائي) حتى لا تتراكم أخطاء وعد في الكونسول
 function _catchPlayErr(p) { try { if (p && typeof p["catch"] === "function") p["catch"](function(e0) {}); } catch(e1) {} }
@@ -6642,7 +6730,8 @@ function initAudioSources() {
     (function(id, file) {
       var a = el(id); if (!a) return;
       var gh = GH_AUDIO_BASE + file;
-      if (standalone) { try { a.setAttribute("src", gh); } catch(e0) {} }
+      // v26.52: عناصر تنبيهات رمضان تُربط بالمصدر المستضاف دائماً — لتعمل في النسخة المستضافة والمحلية
+      if (standalone || id === "ramadanSahoorAudio" || id === "ramadanFajrNearAudio") { try { a.setAttribute("src", gh); } catch(e0) {} }
       a.onerror = function() {
         try {
           var cur = String(a.getAttribute("src") || "");
@@ -6670,13 +6759,14 @@ function playAudio(audioId) {
   var audioFileMap = {
     "adhanAudio": "adhan.mp3", "iqamaAudio": "iqama.mp3", "duaAudio": "duaAudio.mp3",
     "reminder15Audio": "baki-llsalat-15.mp3", "reminder10Audio": "baki-llsalat-10.mp3", "reminder5Audio": "baki-llsalat-5.mp3",
-    "shorouq15Audio": "baki-lshorouq-15.mp3", "shorouq10Audio": "baki-lshorouq-10.mp3", "shorouq5Audio": "baki-lshorouq-5.mp3", "shorouqAudio": "shorouq.mp3"
+    "shorouq15Audio": "baki-lshorouq-15.mp3", "shorouq10Audio": "baki-lshorouq-10.mp3", "shorouq5Audio": "baki-lshorouq-5.mp3", "shorouqAudio": "shorouq.mp3",
+    "ramadanSahoorAudio": "hanawaktalsahoor.mp3", "ramadanFajrNearAudio": "ektarabalfajr.mp3"
   };
   if (window.AndroidPrayer && audioFileMap[audioId]) {
     try {
       AndroidPrayer.playAudioNow(audioFileMap[audioId], "مواقيت الصلاة", "");
       _anyAudioActive = true; updateStopButton();
-      var durations = { "adhanAudio": 210000, "iqamaAudio": 120000, "duaAudio": 60000, "reminder15Audio": 10000, "reminder10Audio": 10000, "reminder5Audio": 10000, "shorouq15Audio": 10000, "shorouq10Audio": 10000, "shorouq5Audio": 10000, "shorouqAudio": 30000 };
+      var durations = { "adhanAudio": 210000, "iqamaAudio": 120000, "duaAudio": 60000, "reminder15Audio": 10000, "reminder10Audio": 10000, "reminder5Audio": 10000, "shorouq15Audio": 10000, "shorouq10Audio": 10000, "shorouq5Audio": 10000, "shorouqAudio": 30000, "ramadanSahoorAudio": 6000, "ramadanFajrNearAudio": 6000 };
       var dur = durations[audioId] || 30000;
       setTimeout(function() { _anyAudioActive = false; updateStopButton(); }, dur);
       return;
@@ -6780,7 +6870,7 @@ function stopAllAudio() {
     return; 
   }
 
-  var ids = ["adhanAudio", "duaAudio", "iqamaAudio", "reminder15Audio", "reminder10Audio", "reminder5Audio", "shorouq15Audio", "shorouq10Audio", "shorouq5Audio", "shorouqAudio"];
+  var ids = ["adhanAudio", "duaAudio", "iqamaAudio", "reminder15Audio", "reminder10Audio", "reminder5Audio", "shorouq15Audio", "shorouq10Audio", "shorouq5Audio", "shorouqAudio", "ramadanSahoorAudio", "ramadanFajrNearAudio"];
   for (var i = 0; i < ids.length; i++) {
     try { var a = el(ids[i]); if (a) { a.pause(); a.currentTime = 0; a.onended = null; a.onerror = null; } } catch(e) {}
   }
@@ -6793,7 +6883,7 @@ function stopAllAudio() {
 function isAnyAudioPlaying() {
   if (_anyAudioActive) return true;
   if (!audioEnabled || !audioActivated) return false;
-  var ids = ["adhanAudio","duaAudio","iqamaAudio","reminder15Audio","reminder10Audio","reminder5Audio","shorouq15Audio","shorouq10Audio","shorouq5Audio","shorouqAudio"];
+  var ids = ["adhanAudio","duaAudio","iqamaAudio","reminder15Audio","reminder10Audio","reminder5Audio","shorouq15Audio","shorouq10Audio","shorouq5Audio","shorouqAudio","ramadanSahoorAudio","ramadanFajrNearAudio"];
   for (var i = 0; i < ids.length; i++) { try { var a = el(ids[i]); if (a && !a.paused && a.currentTime > 0) return true; } catch(e) {} }
   try { if (window.speechSynthesis && window.speechSynthesis.speaking) return true; } catch(e) {}
   return false;
@@ -6837,7 +6927,7 @@ function checkReminders(nowMs) {
           preAdhanPlayed.add(pre15Key);
           if (nowMs < prayerMs) {
             var label15 = (k === "Sunrise") ? "\u0634\u0631\u0648\u0642 \u0627\u0644\u0634\u0645\u0633" : "\u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k];
-            showNotification("\u23F0 \u062A\u0646\u0628\u064A\u0647: " + label15 + " \u0628\u0639\u062F 15 \u062F\u0642\u062A\u0642\u0629");
+            showNotification("\u23F0 \u062A\u0646\u0628\u064A\u0647: " + label15 + " \u0628\u0639\u062F 15 \u062F\u0642\u064A\u0642\u0629");
             if (k === "Sunrise") playShorouq15(); else playReminder15();
           }
         }
@@ -6865,6 +6955,37 @@ function checkReminders(nowMs) {
             var label5 = (k === "Sunrise") ? "\u0634\u0631\u0648\u0642 \u0627\u0644\u0634\u0645\u0633" : "\u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k];
             showNotification("\u23F0 \u062A\u0646\u0628\u064A\u0647: " + label5 + " \u0628\u0639\u062F 5 \u062F\u0642\u0627\u0626\u0642");
             if (k === "Sunrise") playShorouq5(); else playReminder5();
+          }
+        }
+      }
+    }
+
+    // v26.52: تنبيهات رمضان — نسخة الويب (بلا أندرويد): السحور قبل أذان الفجر بـ60 دقيقة
+    // واقتراب أذان الفجر 15/10/5 دقائق — يطلَق فور انتهاء التنبيه الأساسي (تأخير 12 ثانية)
+    if (!hasNative && k === "Fajr" && isRamadanForOffset(0)) {
+      if (ramadanAlertSettings.sahoor) {
+        var sahoorW = prayerMs - 60 * 60 * 1000;
+        var sahoorKey = "Fajr-sahoor-" + dateStr;
+        if (_tickPrev < sahoorW && nowMs >= sahoorW && !preAdhanPlayed.has(sahoorKey)) {
+          preAdhanPlayed.add(sahoorKey);
+          if (nowMs < prayerMs) {
+            showNotification("🌙 ها هو وقت السحور — باقي ساعة على أذان الفجر");
+            playAudio("ramadanSahoorAudio");
+          }
+        }
+      }
+      if (ramadanAlertSettings.ektarab) {
+        var ektListW = [15, 10, 5];
+        var ektUnitsW = { 15: "15 دقيقة", 10: "10 دقائق", 5: "5 دقائق" };
+        for (var ew = 0; ew < ektListW.length; ew++) {
+          var ektW = prayerMs - ektListW[ew] * 60 * 1000 + (set.alarm ? RAMADAN_EKTARAB_DELAY_MS : 0);
+          var ektKeyW = "Fajr-ektarab-" + ektListW[ew] + "-" + dateStr;
+          if (_tickPrev < ektW && nowMs >= ektW && !preAdhanPlayed.has(ektKeyW)) {
+            preAdhanPlayed.add(ektKeyW);
+            if (nowMs < prayerMs) {
+              showNotification("🌙 اقترب أذان الفجر — بعد " + ektUnitsW[ektListW[ew]]);
+              playAudio("ramadanFajrNearAudio");
+            }
           }
         }
       }
@@ -7235,11 +7356,31 @@ function toggleAlertSetting(prayerKey, settingName) {
 
   localStorage.setItem("alert-settings", JSON.stringify(alertSettings));
   renderAlertToggles(); // إعادة الرسم لتحديث الواجهة
-  
+
   // تحديث جدولة التنبيهات في الخلفية فوراً
   if (window.AndroidPrayer) {
     syncAlarmsToNative();
   }
+}
+
+// ✅ v26.52: رسم وتفعيل مفاتيح تنبيهات رمضان (السحور واقتراب الفجر)
+function renderRamadanToggles() {
+  var ids = { sahoor: "sahoorToggle", ektarab: "ektarabToggle" };
+  for (var key in ids) {
+    var b = el(ids[key]); if (!b) continue;
+    var on = !!ramadanAlertSettings[key];
+    b.textContent = on ? "مفعّل" : "معطّل";
+    b.style.background = on ? "#dbeafe" : "#f3f4f6";
+    b.style.color = on ? "#1d4ed8" : "#6b7280";
+    b.style.borderColor = on ? "#93c5fd" : "#d1d5db";
+  }
+}
+function toggleRamadanSetting(key) {
+  ramadanAlertSettings[key] = !ramadanAlertSettings[key];
+  try { localStorage.setItem("ramadan-alert-settings", JSON.stringify(ramadanAlertSettings)); } catch(e) {}
+  renderRamadanToggles();
+  // تحديث جدولة التنبيهات في الخلفية فوراً
+  if (window.AndroidPrayer) { try { syncAlarmsToNative(); } catch(e) {} }
 }
 
 // ===== SETTINGS =====
@@ -7256,6 +7397,7 @@ function openSettings() {
   el("citySearchInput").value = ""; el("cityResults").innerHTML = ""; el("citySearchStatus").style.display = "none"; // v13
   renderSmartPrefButtons(); // v12: أزرار وضع الشاشة الذكية
   renderIqamaSettings(); renderAlertToggles(); updateAudioBtn();
+  renderRamadanToggles(); // v26.52: مفاتيح تنبيهات رمضان
   renderTimeOffsetsSettings(); // v23.2: عرض تصحيح المواقيت
   // v19: عرض معرّف الجهاز
   try {
@@ -8076,7 +8218,9 @@ var GH_BACKUP_FILES = [
   { path: "public/baki-llsalat-5.mp3", local: "baki-llsalat-5.mp3", label: "🔊 تنبيه: باقي 5 دقائق" },
   { path: "public/baki-lshorouq-15.mp3", local: "baki-lshorouq-15.mp3", label: "🔊 شروق: باقي 15 دقيقة" },
   { path: "public/baki-lshorouq-10.mp3", local: "baki-lshorouq-10.mp3", label: "🔊 شروق: باقي 10 دقائق" },
-  { path: "public/baki-lshorouq-5.mp3", local: "baki-lshorouq-5.mp3", label: "🔊 شروق: باقي 5 دقائق" }
+  { path: "public/baki-lshorouq-5.mp3", local: "baki-lshorouq-5.mp3", label: "🔊 شروق: باقي 5 دقائق" },
+  { path: "public/hanawaktalsahoor.mp3", local: "hanawaktalsahoor.mp3", label: "🔊 رمضان: ها هو وقت السحور" },
+  { path: "public/ektarabalfajr.mp3", local: "ektarabalfajr.mp3", label: "🔊 رمضان: اقترب أذان الفجر" }
 ];
 var _ghBackupBusy = false;
 function ghBackupAppend(line, ok) {
@@ -13216,7 +13360,7 @@ var UPDATE_SOURCE_URLS = [
 ];
 var APP_VERSION_KEY = "pt-app-version";
 var APP_VERSION_CHECK_INTERVAL = 60 * 1000; // كل دقيقة (v20.2: تقليل الفاصل لتسريع التحديث)
-var CURRENT_APP_VERSION = "26.51"; // النسخة الحالية — تُقارن مع version.json على GitHub (v26.51: إصلاحان بطلب المستخدم — «⏹ إيقاف الصوت» يبدأ الترجمة فوراً بدون ضغط «ترجمة» (كان onend يفحص trMicOn بعد تصفيره فلا يترجم عند الإيقاف اليدوي) — و«⇄ تبديل الاتجاه» لم يعد ينقل النص الإرشادي «ستظهر الترجمة هنا…» من خانة الناتج الفارغة إلى خانة الإدخال كنص فعلي) — (v26.50: ميزة «🖼️ صورة» — زر جديد بجوار «📷 تصوير» يختار صورة محفوظة على الجهاز (معرض/ملفات) ويقرأ نصها ويرجمه فوراً بنفس محرك التصوير) — (v26.49: إصلاح جذري لزر «🎤 صوت» الذي لم يعمل على الكومبيوتر والموبايل — حذف حاجز getUserMedia السابق لبدء التعرف + رسالة خاصة لمن يفتح التطبيق كملف محلي + فحص وجود مايك + رسائل إرشادية أدق + تنبيه واضح عند «نطق» بلا نص + تحديث رابط APK في بطاقة الإنقاذ) — (v26.48: ميزة «📄 مستند» — ترجمة ملف كامل TXT أو Word .docx أو PDF من داخل المترجم: استخراج النص ثم ترجمته جزءاً جزءاً مع عرض تدريجي ونسبة الإنجاز وحد 12 ميغابايت و60 صفحة) — (v26.47: إصلاح «📷 تصوير» الذي لم يُظهر ترجمة — مهلة مراقبة 120 ثانية + إظهار نسبة كل مرحلة من مراحل القراءة + خادم نسخ احتياطي عبر الإنترنت يعمل تلقائياً عند تعذّر المحرك المحلي أو قِدم المتصفح) — (v26.46: زر «📷 تصوير» يفتح كاميرا الجهاز مباشرة في تطبيق الأندرويد 26.46 + تصغير الصورة تلقائياً قبل التعرف لتوفير الذاكرة على الأجهزة الضعيفة + فحص قِدم المتصفح ورسائل إرشادية عند عدم فتح الكاميرا) — (v26.44: زرّا «ناطق» في المترجم صارا «نطق» بطلب المستخدم — توحيداً مع زر «نطق» في بطاقة القاموس) — (v26.43: القاموس العام يعمل في الاتجاه عربي→إنكليزي — سد فجوة الكلمات الشائعة +61,836 مدخلاً) — (v26.42: أزرار نطق/نسخ تحت خانة الترجمة الأولى + خانة ثانية للمعاني) — (v26.40: بطاقة النتيجة بلا أمثلة نهائياً — المعنى + الفونيتيكس + زر نطق الكلمة الإنجليزية + نسخ + بحث موسع + نوع الكلمة بالإنكليزية + نجوم تفضيل 1-5 لكل معنى تُحفظ دائماً وتتحكم بترتيب النتائج كخيارات مفضلة — وأزرار استبدال/تحقق وعدّل/تجاهل عند الاختلاف مع ترجمة جوجل بنفس النمط الجاري)
+var CURRENT_APP_VERSION = "26.52"; // النسخة الحالية — تُقارن مع version.json على GitHub (v26.52: ميزة «تنبيهات شهر رمضان» بطلب المستخدم — قبل أذان الفجر بـ60 دقيقة يطلق صوت «ها هو وقت السحور» hanawaktalsahoor.mp3 وقبل الفجر بـ15 و10 و5 دقائق يطلق صوت «اقترب أذان الفجر» ektarabalfajr.mp3 فور انتهاء التنبيه الأساسي مباشرة (تأخير 12 ثانية) — تعمل في رمضان فقط وتُدار من قسم جديد في الإعدادات «🌙 تنبيهات شهر رمضان» بمفتاحي تفعيل مستقلين محفوظين محلياً — وتعمل في الجدولة الأصلية للـAPK وفي نسخة الويب معاً) — (v26.51: إصلاحان بطلب المستخدم — «⏹ إيقاف الصوت» يبدأ الترجمة فوراً بدون ضغط «ترجمة» (كان onend يفحص trMicOn بعد تصفيره فلا يترجم عند الإيقاف اليدوي) — و«⇄ تبديل الاتجاه» لم يعد ينقل النص الإرشادي «ستظهر الترجمة هنا…» من خانة الناتج الفارغة إلى خانة الإدخال كنص فعلي) — (v26.50: ميزة «🖼️ صورة» — زر جديد بجوار «📷 تصوير» يختار صورة محفوظة على الجهاز (معرض/ملفات) ويقرأ نصها ويرجمه فوراً بنفس محرك التصوير) — (v26.49: إصلاح جذري لزر «🎤 صوت» الذي لم يعمل على الكومبيوتر والموبايل — حذف حاجز getUserMedia السابق لبدء التعرف + رسالة خاصة لمن يفتح التطبيق كملف محلي + فحص وجود مايك + رسائل إرشادية أدق + تنبيه واضح عند «نطق» بلا نص + تحديث رابط APK في بطاقة الإنقاذ) — (v26.48: ميزة «📄 مستند» — ترجمة ملف كامل TXT أو Word .docx أو PDF من داخل المترجم: استخراج النص ثم ترجمته جزءاً جزءاً مع عرض تدريجي ونسبة الإنجاز وحد 12 ميغابايت و60 صفحة) — (v26.47: إصلاح «📷 تصوير» الذي لم يُظهر ترجمة — مهلة مراقبة 120 ثانية + إظهار نسبة كل مرحلة من مراحل القراءة + خادم نسخ احتياطي عبر الإنترنت يعمل تلقائياً عند تعذّر المحرك المحلي أو قِدم المتصفح) — (v26.46: زر «📷 تصوير» يفتح كاميرا الجهاز مباشرة في تطبيق الأندرويد 26.46 + تصغير الصورة تلقائياً قبل التعرف لتوفير الذاكرة على الأجهزة الضعيفة + فحص قِدم المتصفح ورسائل إرشادية عند عدم فتح الكاميرا) — (v26.44: زرّا «ناطق» في المترجم صارا «نطق» بطلب المستخدم — توحيداً مع زر «نطق» في بطاقة القاموس) — (v26.43: القاموس العام يعمل في الاتجاه عربي→إنكليزي — سد فجوة الكلمات الشائعة +61,836 مدخلاً) — (v26.42: أزرار نطق/نسخ تحت خانة الترجمة الأولى + خانة ثانية للمعاني) — (v26.40: بطاقة النتيجة بلا أمثلة نهائياً — المعنى + الفونيتيكس + زر نطق الكلمة الإنجليزية + نسخ + بحث موسع + نوع الكلمة بالإنكليزية + نجوم تفضيل 1-5 لكل معنى تُحفظ دائماً وتتحكم بترتيب النتائج كخيارات مفضلة — وأزرار استبدال/تحقق وعدّل/تجاهل عند الاختلاف مع ترجمة جوجل بنفس النمط الجاري)
 /* v26.8: العنوان وشارة الرأس تُبنى دائماً من CURRENT_APP_VERSION — تطابق مضمون بين المعروض والنسخة الفعلية */
 try {
   document.title = "🕌 مواقيت الصلاة v" + CURRENT_APP_VERSION;
