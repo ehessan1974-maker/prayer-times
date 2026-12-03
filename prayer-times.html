@@ -2890,8 +2890,19 @@ body.dark-mode *::-webkit-scrollbar-corner { background: #0f1f18; }
 </div>
 
 <!-- v26.52: عناصر صوت تنبيهات رمضان — قبل كتلة السكربت لتحصل initAudioSources على عنصرها وتربط المصدر المستضاف -->
+<!-- v26.52+ (نسخة الويب): عناصر التنبيهات العشرة كانت غائبة عن الصفحة رغم مرجعياتها في الكود — بدونها playAudio تصمت عند (!a) -->
 <audio id="ramadanSahoorAudio" preload="none"></audio>
 <audio id="ramadanFajrNearAudio" preload="none"></audio>
+<audio id="adhanAudio" preload="none"></audio>
+<audio id="iqamaAudio" preload="none"></audio>
+<audio id="duaAudio" preload="none"></audio>
+<audio id="shorouqAudio" preload="none"></audio>
+<audio id="reminder15Audio" preload="none"></audio>
+<audio id="reminder10Audio" preload="none"></audio>
+<audio id="reminder5Audio" preload="none"></audio>
+<audio id="shorouq15Audio" preload="none"></audio>
+<audio id="shorouq10Audio" preload="none"></audio>
+<audio id="shorouq5Audio" preload="none"></audio>
 
 <script>
 var _allA=document.getElementsByTagName("audio");for(var _i=0;_i<_allA.length;_i++)_allA[_i].volume=1.0;
@@ -6749,6 +6760,7 @@ function findNextIqama(nowMs) {
 // ===== AUDIO =====
 // سلسلة مصادر الصوت: داخل التطبيق (أصول مضمّنة/مشغّل أصلي) — مستضاف (مسارات نسبية) — ملف محلي (روابط GitHub)
 var GH_AUDIO_BASE = "https://raw.githubusercontent.com/ehessan1974-maker/prayer-times/main/public/";
+var JSD_AUDIO_BASE = "https://cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main/public/"; // v26.52+: بديل أسرع عند فشل raw
 var AUDIO_EL_FILES = [
   ["adhanAudio", "adhan.mp3"], ["iqamaAudio", "iqama.mp3"], ["duaAudio", "duaAudio.mp3"], ["shorouqAudio", "shorouq.mp3"],
   ["reminder15Audio", "baki-llsalat-15.mp3"], ["reminder10Audio", "baki-llsalat-10.mp3"], ["reminder5Audio", "baki-llsalat-5.mp3"],
@@ -6763,14 +6775,25 @@ function initAudioSources() {
   var standalone = (location.protocol === "file:");
   for (var i = 0; i < AUDIO_EL_FILES.length; i++) {
     (function(id, file) {
-      var a = el(id); if (!a) return;
+      // v26.52+ (نسخة الويب): إن غاب العنصر عن الصفحة يُبنى ديناميكياً — حماية من صمت كل التنبيهات
+      var a = el(id);
+      if (!a) {
+        try {
+          a = document.createElement("audio");
+          a.id = id; a.preload = "none"; a.setAttribute("playsinline", "");
+          a.style.display = "none";
+          (document.body || document.documentElement).appendChild(a);
+        } catch(eC) { return; }
+      }
       var gh = GH_AUDIO_BASE + file;
-      // v26.52: عناصر تنبيهات رمضان تُربط بالمصدر المستضاف دائماً — لتعمل في النسخة المستضافة والمحلية
-      if (standalone || id === "ramadanSahoorAudio" || id === "ramadanFajrNearAudio") { try { a.setAttribute("src", gh); } catch(e0) {} }
+      var jsd = JSD_AUDIO_BASE + file;
+      // v26.52: عناصر رمضان تُربط بالمصدر المستضاف دائماً — وأي عنصر بلا مصدر (كالمولّد حديثاً) يأخذه من المستضاف
+      if (standalone || id === "ramadanSahoorAudio" || id === "ramadanFajrNearAudio" || !a.getAttribute("src")) { try { a.setAttribute("src", gh); } catch(e0) {} }
       a.onerror = function() {
         try {
           var cur = String(a.getAttribute("src") || "");
-          if (cur.indexOf("raw.githubusercontent.com") === -1) { a.setAttribute("src", gh); a.load(); }
+          // v26.52+: سلسلة البدائل — raw ← jsDelivr ← توقف
+          if (cur.indexOf("cdn.jsdelivr.net") === -1) { a.setAttribute("src", jsd); a.load(); }
         } catch(e1) {}
       };
     })(AUDIO_EL_FILES[i][0], AUDIO_EL_FILES[i][1]);
