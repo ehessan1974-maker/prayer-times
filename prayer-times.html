@@ -5765,16 +5765,33 @@ function calcRamadan(hY, hM, hD) {
 // v26.52: هل التاريخ الهجري (اليوم + dayOffset أيام) في شهر رمضان؟ — لتشغيل تنبيهات السحور واقتراب الفجر
 // يحاول أولاً قراءة التاريخ الهجري الحقيقي المخزّن لذلك اليوم (كاش جلب الغد/بعد الغد من Aladhan) —
 // وهذا يضبط ليلة أول رمضان عندما يكون الشعبان 29 يوماً — وإن لم يتوفر يقدّر بالتقريب الشهري (30 يوم) من تاريخ اليوم المعروض
-// v26.52+ (نسخة الويب فقط): الشهر الهجري للوقت الافتراضي بعد تحريكه من لوحة ⏱️ — بتقويم أم القرى
-// تُرجع رقم الشهر (1-12) أو null إن لم يتوفر التقويم في المتصفح
-function hijriMonthOfVirtual() {
+// ===== v26.52+ (نسخة الويب فقط): وقت وتاريخ فعّالان يتبعان لوحة تحريك الوقت ⏱️ =====
+// تطبيق أندرويد لا يملك اللوحة ويسلك مساره الأصلي دائماً — الحراسان: بلا AndroidPrayer وبلا مسار android_asset
+function effectiveNow() {
+  return (testMode && !window.AndroidPrayer && location.href.indexOf("android_asset") === -1)
+    ? new Date(Date.now() + testOffsetMs) : new Date();
+}
+// هل نقل التحريك التاريخ فعلاً (لا مجرد الساعة)؟ — يُستخدم لعرض التاريخ الافتراضي في الواجهة
+function testDateShifted(nowD) {
+  if (!testMode || testOffsetMs === 0) return false;
+  if (window.AndroidPrayer || location.href.indexOf("android_asset") !== -1) return false;
+  var r = new Date();
+  return (nowD.getFullYear() !== r.getFullYear() || nowD.getMonth() !== r.getMonth() || nowD.getDate() !== r.getDate());
+}
+// أجزاء التاريخ الهجري للوقت الافتراضي — بتقويم أم القرى؛ تعيد {day,month,year} أو null إن غاب التقويم
+function hijriPartsOfVirtual() {
   try {
     var parts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { day: "numeric", month: "numeric", year: "numeric" }).formatToParts(new Date(Date.now() + testOffsetMs));
-    for (var i = 0; i < parts.length; i++) {
-      if (parts[i].type === "month") return parseInt(parts[i].value, 10);
-    }
+    var o = {};
+    for (var i = 0; i < parts.length; i++) o[parts[i].type] = parts[i].value;
+    if (o.month && o.day && o.year) return { day: parseInt(o.day, 10), month: parseInt(o.month, 10), year: parseInt(o.year, 10) };
   } catch(e) {}
   return null;
+}
+// الشهر الهجري للوقت الافتراضي (1-12) أو null — تستعمله بوابة رمضان
+function hijriMonthOfVirtual() {
+  var p = hijriPartsOfVirtual();
+  return p ? p.month : null;
 }
 function isRamadanForOffset(dayOffset) {
   try {
@@ -6708,23 +6725,23 @@ function applyCalcMethod() {
 function findNext(nowMs) {
   for (var i = 0; i < PRAYER_ORDER.length; i++) {
     var k = PRAYER_ORDER[i], t = prayerTimings[k]; if (!t) continue;
-    var p = t.split(":"); var d = new Date(); d.setHours(parseInt(p[0]),parseInt(p[1]),0,0);
+    var p = t.split(":"); var d = effectiveNow(); d.setHours(parseInt(p[0]),parseInt(p[1]),0,0); // v26.52+: التاريخ الفعّال
     if (d.getTime() > nowMs) return { name: k, diffMs: d.getTime() - nowMs };
   }
   var ft = prayerTimings["Fajr"]; if (!ft) return null;
-  var p = ft.split(":"); var d = new Date(); d.setDate(d.getDate()+1); d.setHours(parseInt(p[0]),parseInt(p[1]),0,0);
+  var p = ft.split(":"); var d = effectiveNow(); d.setDate(d.getDate()+1); d.setHours(parseInt(p[0]),parseInt(p[1]),0,0);
   return { name: "Fajr", diffMs: d.getTime() - nowMs };
 }
 function findNextIqama(nowMs) {
   for (var i = 0; i < PRAYER_ORDER.length; i++) {
     var k = PRAYER_ORDER[i]; if (k === "Sunrise") continue;
     var t = prayerTimings[k]; if (!t) continue;
-    var p = t.split(":"); var d = new Date(); d.setHours(parseInt(p[0]), parseInt(p[1]), 0, 0);
+    var p = t.split(":"); var d = effectiveNow(); d.setHours(parseInt(p[0]), parseInt(p[1]), 0, 0); // v26.52+: التاريخ الفعّال
     var iqMs = d.getTime() + (iqamaOffsets[k] || 10) * 60000;
     if (iqMs > nowMs) return { name: k, diffMs: iqMs - nowMs };
   }
   var ft = prayerTimings["Fajr"]; if (!ft) return null;
-  var p = ft.split(":"); var d = new Date(); d.setDate(d.getDate() + 1); d.setHours(parseInt(p[0]), parseInt(p[1]), 0, 0);
+  var p = ft.split(":"); var d = effectiveNow(); d.setDate(d.getDate() + 1); d.setHours(parseInt(p[0]), parseInt(p[1]), 0, 0); // v26.52+: التاريخ الفعّال
   var iqMs = d.getTime() + (iqamaOffsets["Fajr"] || 30) * 60000;
   return { name: "Fajr", diffMs: iqMs - nowMs };
 }
@@ -6920,7 +6937,7 @@ function checkReminders(nowMs) {
   lastReminderTick = nowMs;
   if (!audioEnabled || !audioActivated) return;
   var hasNative = !!window.AndroidPrayer;
-  var now = new Date();
+  var now = effectiveNow(); // v26.52+: يتبع تحريك الوقت/التاريخ في ⏱️ (نسخة الويب)
   var dateStr = now.toDateString();
   var WINDOW = 5000;
   var IQAMA_WINDOW = 5000; 
@@ -6931,7 +6948,7 @@ function checkReminders(nowMs) {
     var set = alertSettings[k] || {alarm:true, adhan:(k!=="Sunrise"), dua:(k!=="Sunrise"), iqama:(k!=="Sunrise")};
     
     var p = t.split(":");
-    var prayerTime = new Date();
+    var prayerTime = new Date(now.getTime()); // v26.52+: مواعيد التنبيهات على التاريخ الفعّال (الافتراضي عند التحريك)
     prayerTime.setHours(parseInt(p[0]), parseInt(p[1]), 0, 0);
     var prayerMs = prayerTime.getTime();
     var diffMs = prayerMs - nowMs;
@@ -7168,16 +7185,25 @@ function renderLocation() {
 }
 
 function renderDate() {
-  var hd = prayerData.date.hijri, gd = prayerData.date.gregorian;
-  var today = new Date();
+  var today = effectiveNow(); // v26.52+: التاريخ الفعّال (الافتراضي عند التحريك — نسخة الويب)
+  var vShifted = testDateShifted(today);
   var dayName = DAY_NAMES[today.getDay()];
-  var rawDay = parseInt(hd.day), rawMonth = hd.month.number, rawYear = parseInt(hd.year);
+  var rawDay, rawMonth, rawYear, apiMonthAr = null;
+  if (vShifted) {
+    var hv = hijriPartsOfVirtual(); // هجري التاريخ الافتراضي بتقويم أم القرى
+    if (hv) { rawDay = hv.day; rawMonth = hv.month; rawYear = hv.year; }
+  }
+  if (!rawDay) {
+    var hd = prayerData.date.hijri;
+    rawDay = parseInt(hd.day); rawMonth = hd.month.number; rawYear = parseInt(hd.year);
+    apiMonthAr = hd.month.ar;
+  }
   var hDay, hMonth, corrected = false;
   if (dateCorrection !== 0) {
     var c = correctHijri(rawDay, rawMonth, rawYear, dateCorrection);
     hDay = toAr(c.day); hMonth = HIJRI_MONTHS[c.month-1]; rawYear = c.year; corrected = true;
   } else {
-    hDay = toAr(rawDay); hMonth = hd.month.ar;
+    hDay = toAr(rawDay); hMonth = apiMonthAr || HIJRI_MONTHS[rawMonth-1];
   }
   var hYear = toAr(rawYear);
   var gDay = toAr(today.getDate());
@@ -7196,8 +7222,12 @@ function renderDate() {
   if (typeof _smartActive !== "undefined" && _smartActive) smartArrangeDayName(true); // v12: الحفاظ على ترتيب لوحة الذكية بعد كل رسم
 }
 function renderRamadan() {
-  var hd = prayerData.date.hijri;
-  var info = calcRamadan(parseInt(hd.year), hd.month.number, parseInt(hd.day));
+  // v26.52+: عند تحريك التاريخ يُحسب صندوق رمضان من التاريخ الافتراضي (نسخة الويب)
+  var y, m, d;
+  var hv = testDateShifted(effectiveNow()) ? hijriPartsOfVirtual() : null;
+  if (hv) { y = hv.year; m = hv.month; d = hv.day; }
+  else { var hd = prayerData.date.hijri; y = parseInt(hd.year); m = hd.month.number; d = parseInt(hd.day); }
+  var info = calcRamadan(y, m, d);
   var box = el("headerRamadanBox");
   box.style.display = "block";
   if (info.isRamadan) {
@@ -7630,6 +7660,15 @@ setInterval(function() {
   }
   el("liveClock").textContent = pad2(now.getHours()) + ":" + pad2(now.getMinutes()) + ":" + pad2(now.getSeconds());
   if (!prayerData) return;
+  // v26.52+ (نسخة الويب): عند تحريك التاريخ أعِد رسم قسم التاريخ وصندوق رمضان عند تغيّر اليوم الافتراضي
+  if (testMode && !window.AndroidPrayer) {
+    var _vk = now.getFullYear() + "-" + now.getMonth() + "-" + now.getDate();
+    if (_vk !== _testVDateKey) {
+      _testVDateKey = _vk;
+      try { renderDate(); } catch(eRD0) {}
+      try { renderRamadan(); } catch(eRR0) {}
+    }
+  }
   var nowMs = now.getTime();
   var np = findNext(nowMs);
   var ni = findNextIqama(nowMs);
@@ -7686,6 +7725,7 @@ setInterval(function() {
 // ===== أداة التحكم بالوقت لاختبار المنبهات والأصوات =====
 var testMode = false;
 var testOffsetMs = 0;
+var _testVDateKey = ""; // v26.52+: آخر يوم افتراضي أُعيد رسم تاريخه (نسخة الويب)
 
 function addTestControl() {
   var btn = document.createElement("button");
@@ -7800,7 +7840,7 @@ function createTestPanel() {
     '<button onclick="addTestTime(0,10,0)" style="flex:1;background:#3b82f6;color:white;border:none;border-radius:4px;padding:2px;cursor:pointer;font-size:10px;">+10 د</button>' +
     '<button onclick="addTestTime(0,1,0)" style="flex:1;background:#3b82f6;color:white;border:none;border-radius:4px;padding:2px;cursor:pointer;font-size:10px;">+1 د</button>' +
     '</div>' +
-    '<div style="margin-top:4px;font-size:9px;color:#9ca3af;line-height:1.6;direction:rtl;">المواقيت تبقى مواقيت اليوم الفعلي. لاختبار تنبيهات رمضان: اختر تاريخاً في رمضان، واضبط الوقت قبل أذان الفجر الحالي بساعة تقريباً، ثم تقدّم بـ+1 د لتقاطع كل تنبيه</div>' +
+    '<div style="margin-top:4px;font-size:9px;color:#9ca3af;line-height:1.6;direction:rtl;">يُطبَّق التاريخ على التطبيق فوراً (التاريخ الميلادي والهجري وصندوق رمضان). لاختبار تنبيهات رمضان: اختر تاريخاً في رمضان واضبط الوقت قبل أذان الفجر الحالي بساعة تقريباً — تُطلق التنبيهات عند تقاطع أوقاتها (المواقيت نفسها تبقى مواقيت اليوم الفعلي)</div>' +
     '<div id="testStatus" style="margin-top:6px;text-align:center;font-size:11px;color:#f59e0b;font-weight:bold;display:none;">⏱️ الوقت متقدم: --:--:--</div>';
   document.body.appendChild(panel);
 }
@@ -7821,6 +7861,10 @@ function applyTestTime() {
   }
   testOffsetMs = target.getTime() - now.getTime();
   testMode = true;
+  // v26.52+: تجربة نظيفة — التنبيهات قابلة للتكرار عند إعادة التطبيق + تطبيق فوري على واجهة التاريخ
+  _testVDateKey = "";
+  try { preAdhanPlayed.clear(); adhanPlayed.clear(); sunrisePlayed.clear(); lastReminderTick = 0; } catch(eTC) {}
+  try { if (prayerData) { renderDate(); renderRamadan(); } } catch(eTR) {}
   document.getElementById("testTimePanel").style.display = "none";
 }
 
@@ -7838,6 +7882,10 @@ function addTestTime(h, m, s) {
 
 function resetTestTime() {
   testMode = false; testOffsetMs = 0;
+  // v26.52+: عودة فورية لتاريخ اليوم الفعلي وتنظيف آثار التجربة
+  _testVDateKey = "";
+  try { preAdhanPlayed.clear(); adhanPlayed.clear(); sunrisePlayed.clear(); lastReminderTick = 0; } catch(eRC) {}
+  try { if (prayerData) { renderDate(); renderRamadan(); } } catch(eRD1) {}
   var status = document.getElementById("testStatus");
   if (status) status.style.display = "none";
   var panel = document.getElementById("testTimePanel");
