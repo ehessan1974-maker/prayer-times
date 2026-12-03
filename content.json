@@ -1537,6 +1537,12 @@
     "cat": "world"
   },
   {
+    "icon": "😂",
+    "text": "https://www.facebook.com/100002166938903/posts/8940693422679467/?mibextid=rS40aB7S9Ucbxw6v\n",
+    "src": "",
+    "cat": "world"
+  },
+  {
     "icon": "🔗",
     "text": "[img:https://cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main/media/img-20261015-021905-9749.jpg]\n\nرابط البرنامج: https://ehessan1974-maker.github.io/prayer-times/",
     "src": "رابط دائم للتطبيق",
@@ -1747,52 +1753,5 @@
     "text": "[img:https://cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main/media/img-20261112-125405-2834.jpg]\n\n",
     "src": "",
     "cat": "maalomat-tebbia"
-  },
-  {
-    "icon": "⚙️",
-    "text": "بيانات الخانات المخصصة — عنصر نظام لا يظهر للمستخدمين، لا تعدِّله ولا تحذفه",
-    "cat": "_catmeta",
-    "cats": [
-      {
-        "id": "health",
-        "name": "",
-        "icon": ""
-      },
-      {
-        "id": "akhbar",
-        "name": "أخبار",
-        "icon": "🌍"
-      },
-      {
-        "id": "maalomat",
-        "name": "معلومات",
-        "icon": "📖"
-      },
-      {
-        "id": "maalomat-tebbia",
-        "name": "معلومات طبية",
-        "icon": "📖"
-      },
-      {
-        "id": "azkar-morning",
-        "name": "أذكار الصباح",
-        "icon": "🌅"
-      },
-      {
-        "id": "azkar-evening",
-        "name": "أذكار المساء",
-        "icon": "🌙"
-      },
-      {
-        "id": "azkar-after-prayer",
-        "name": "أذكار بعد الصلاة",
-        "icon": "🕌"
-      },
-      {
-        "id": "azkar-friday",
-        "name": "أوراد يوم الجمعة",
-        "icon": "🕌"
-      }
-    ]
   }
 ]
