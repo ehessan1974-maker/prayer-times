@@ -2920,10 +2920,16 @@ function renderWebQR() { _renderQRTo("qrWeb", WEB_APP_URL); }
       var sizeEl = document.getElementById("apkSize");
       if (sizeEl) sizeEl.textContent = info.apkSizeMB;
     }
-    // v26.11: تحديث الروابط البديلة لـ APK لتطابق رابط التحميل الرئيسي دائماً
+    // v26.52: الروابط البديلة تطابق رابط التحميل الرئيسي دائماً — وأصلح: apkUrl أصبح رابط release
+    // بلا مضيف jsdelivr، فالاستبدال النصي القديم كان يترك الروابط البديلة عالقة على v26.20 (404)
     var alt1 = document.getElementById("apkAlt1"), alt2 = document.getElementById("apkAlt2");
-    if (alt1) alt1.href = apkUrl.replace("cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main", "ehessan1974-maker.github.io/prayer-times");
-    if (alt2) alt2.href = apkUrl.replace("cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main", "raw.githubusercontent.com/ehessan1974-maker/prayer-times/main");
+    if (apkUrl.indexOf("cdn.jsdelivr.net") !== -1) {
+      if (alt1) alt1.href = apkUrl.replace("cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main", "ehessan1974-maker.github.io/prayer-times");
+      if (alt2) alt2.href = apkUrl.replace("cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main", "raw.githubusercontent.com/ehessan1974-maker/prayer-times/main");
+    } else {
+      if (alt1) alt1.href = apkUrl;
+      if (alt2) alt2.href = apkUrl;
+    }
     // v26.11: تحديث رابط تحميل ملف HTML من version.json (htmlUrl)
     var htmlUrl = info.htmlUrl || "https://cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main/prayer-times.html";
     var hBtn = document.getElementById("downloadHtmlBtn");
