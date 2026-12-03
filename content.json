@@ -1753,5 +1753,27 @@
     "text": "[img:https://cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main/media/img-20261112-125405-2834.jpg]\n\n",
     "src": "",
     "cat": "maalomat-tebbia"
+  },
+  {
+    "icon": "⚙️",
+    "text": "بيانات الخانات المخصصة — عنصر نظام لا يظهر للمستخدمين، لا تعدِّله ولا تحذفه",
+    "cat": "_catmeta",
+    "cats": [
+      {
+        "id": "maalomat-tebbia",
+        "name": "معلومات طبية",
+        "icon": "📁"
+      },
+      {
+        "id": "maalomat",
+        "name": "معلومات",
+        "icon": "📁"
+      },
+      {
+        "id": "akhbar",
+        "name": "أخبار",
+        "icon": "📁"
+      }
+    ]
   }
 ]
