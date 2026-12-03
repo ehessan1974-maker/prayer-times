@@ -5765,8 +5765,26 @@ function calcRamadan(hY, hM, hD) {
 // v26.52: هل التاريخ الهجري (اليوم + dayOffset أيام) في شهر رمضان؟ — لتشغيل تنبيهات السحور واقتراب الفجر
 // يحاول أولاً قراءة التاريخ الهجري الحقيقي المخزّن لذلك اليوم (كاش جلب الغد/بعد الغد من Aladhan) —
 // وهذا يضبط ليلة أول رمضان عندما يكون الشعبان 29 يوماً — وإن لم يتوفر يقدّر بالتقريب الشهري (30 يوم) من تاريخ اليوم المعروض
+// v26.52+ (نسخة الويب فقط): الشهر الهجري للوقت الافتراضي بعد تحريكه من لوحة ⏱️ — بتقويم أم القرى
+// تُرجع رقم الشهر (1-12) أو null إن لم يتوفر التقويم في المتصفح
+function hijriMonthOfVirtual() {
+  try {
+    var parts = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura", { day: "numeric", month: "numeric", year: "numeric" }).formatToParts(new Date(Date.now() + testOffsetMs));
+    for (var i = 0; i < parts.length; i++) {
+      if (parts[i].type === "month") return parseInt(parts[i].value, 10);
+    }
+  } catch(e) {}
+  return null;
+}
 function isRamadanForOffset(dayOffset) {
   try {
+    // v26.52+ (نسخة الويب فقط): عند تحريك التاريخ في لوحة ⏱️ يُكشف رمضان من التاريخ الافتراضي
+    // — تطبيق أندرويد لا يملك لوحة التحريك ويسلك مساره الأصلي (الهجري الحقيقي) دائماً
+    if (testMode && testOffsetMs !== 0 && (dayOffset || 0) === 0
+        && !window.AndroidPrayer && location.href.indexOf("android_asset") === -1) {
+      var mV = hijriMonthOfVirtual();
+      if (mV) return (mV === 9);
+    }
     var off = dayOffset || 0;
     if (off > 0) {
       try {
@@ -7600,7 +7618,13 @@ setInterval(function() {
   if (testMode) {
     el("liveClock").style.color = "#f59e0b";
     var st = document.getElementById("testStatus");
-    if (st) { st.textContent = "⏱️ الوقت متقدم: " + pad2(now.getHours()) + ":" + pad2(now.getMinutes()) + ":" + pad2(now.getSeconds()); st.style.display = "block"; }
+    if (st) {
+      // v26.52+: عرض التاريخ الافتراضي في الحالة عند تحريكه (نسخة الويب)
+      var _rd = new Date();
+      var _shifted = (now.getFullYear() !== _rd.getFullYear() || now.getMonth() !== _rd.getMonth() || now.getDate() !== _rd.getDate());
+      st.textContent = "⏱️ " + (_shifted ? (pad2(now.getDate()) + "/" + pad2(now.getMonth() + 1) + "/" + now.getFullYear() + " — ") : "") + "الوقت متقدم: " + pad2(now.getHours()) + ":" + pad2(now.getMinutes()) + ":" + pad2(now.getSeconds());
+      st.style.display = "block";
+    }
   } else {
     el("liveClock").style.color = "#e11d48";
   }
@@ -7748,11 +7772,11 @@ function addTestControl() {
 function createTestPanel() {
   var panel = document.createElement("div");
   panel.id = "testTimePanel";
-  panel.style.cssText = "position:fixed;top:100px;left:16px;z-index:99999;background:rgba(0,0,0,0.85);color:white;padding:12px;border-radius:12px;font-family:Tahoma,Arial,sans-serif;font-size:12px;direction:ltr;display:none;min-width:200px;box-shadow:0 4px 16px rgba(0,0,0,0.5);";
+  panel.style.cssText = "position:fixed;top:100px;left:16px;z-index:99999;background:rgba(0,0,0,0.85);color:white;padding:12px;border-radius:12px;font-family:Tahoma,Arial,sans-serif;font-size:12px;direction:ltr;display:none;min-width:240px;box-shadow:0 4px 16px rgba(0,0,0,0.5);";
   var now = new Date();
   panel.innerHTML =
     '<div style="display:flex;justify-content:space-between;margin-bottom:8px;">' +
-    '<span style="font-weight:bold;">⏱️ تحريك الوقت</span>' +
+    '<span style="font-weight:bold;">⏱️ تحريك الوقت والتاريخ</span>' +
     '<button onclick="document.getElementById(\'testTimePanel\').style.display=\'none\'" style="background:#ef4444;color:white;border:none;border-radius:4px;padding:0 8px;cursor:pointer;">✕</button>' +
     '</div>' +
     '<div style="display:flex;gap:4px;margin-bottom:6px;">' +
@@ -7761,6 +7785,11 @@ function createTestPanel() {
     '<input id="tm" type="number" min="0" max="59" value="' + now.getMinutes() + '" style="width:40px;text-align:center;padding:2px;border-radius:4px;border:1px solid #4b5563;background:#1f2937;color:white;font-size:12px;">' +
     '<span>:</span>' +
     '<input id="ts" type="number" min="0" max="59" value="' + now.getSeconds() + '" style="width:40px;text-align:center;padding:2px;border-radius:4px;border:1px solid #4b5563;background:#1f2937;color:white;font-size:12px;">' +
+    '</div>' +
+    // v26.52+: تحريك التاريخ (نسخة الويب فقط) — لاختبار تنبيهات شهر رمضان من التاريخ الافتراضي
+    '<div style="display:flex;align-items:center;gap:4px;margin-bottom:6px;">' +
+    '<span style="font-size:11px;">📅</span>' +
+    '<input id="td" type="date" value="' + now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate()) + '" style="flex:1;padding:2px;border-radius:4px;border:1px solid #4b5563;background:#1f2937;color:white;font-size:11px;direction:ltr;">' +
     '</div>' +
     '<div style="display:flex;gap:4px;">' +
     '<button onclick="applyTestTime()" style="flex:1;background:#10b981;color:white;border:none;border-radius:4px;padding:4px;cursor:pointer;">تطبيق</button>' +
@@ -7771,6 +7800,7 @@ function createTestPanel() {
     '<button onclick="addTestTime(0,10,0)" style="flex:1;background:#3b82f6;color:white;border:none;border-radius:4px;padding:2px;cursor:pointer;font-size:10px;">+10 د</button>' +
     '<button onclick="addTestTime(0,1,0)" style="flex:1;background:#3b82f6;color:white;border:none;border-radius:4px;padding:2px;cursor:pointer;font-size:10px;">+1 د</button>' +
     '</div>' +
+    '<div style="margin-top:4px;font-size:9px;color:#9ca3af;line-height:1.6;direction:rtl;">المواقيت تبقى مواقيت اليوم الفعلي. لاختبار تنبيهات رمضان: اختر تاريخاً في رمضان، واضبط الوقت قبل أذان الفجر الحالي بساعة تقريباً، ثم تقدّم بـ+1 د لتقاطع كل تنبيه</div>' +
     '<div id="testStatus" style="margin-top:6px;text-align:center;font-size:11px;color:#f59e0b;font-weight:bold;display:none;">⏱️ الوقت متقدم: --:--:--</div>';
   document.body.appendChild(panel);
 }
@@ -7780,7 +7810,15 @@ function applyTestTime() {
   var m = parseInt(document.getElementById("tm").value) || 0;
   var s = parseInt(document.getElementById("ts").value) || 0;
   var now = new Date();
-  var target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, s);
+  // v26.52+: تحريك التاريخ اختياري — إن اختير تاريخ غير اليوم انتقل الساعة الافتراضية إلى ذلك التاريخ
+  var target;
+  var tdEl = document.getElementById("td");
+  var dParts = (tdEl && tdEl.value) ? tdEl.value.split("-") : null;
+  if (dParts && dParts.length === 3) {
+    target = new Date(parseInt(dParts[0], 10), parseInt(dParts[1], 10) - 1, parseInt(dParts[2], 10), h, m, s);
+  } else {
+    target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, m, s);
+  }
   testOffsetMs = target.getTime() - now.getTime();
   testMode = true;
   document.getElementById("testTimePanel").style.display = "none";
@@ -7793,6 +7831,9 @@ function addTestTime(h, m, s) {
   document.getElementById("th").value = virtualNow.getHours();
   document.getElementById("tm").value = virtualNow.getMinutes();
   document.getElementById("ts").value = virtualNow.getSeconds();
+  // v26.52+: حقل التاريخ يتبع الوقت الافتراضي (قد يتجاوز +1 ساعة منتصف الليل)
+  var tdEl = document.getElementById("td");
+  if (tdEl) tdEl.value = virtualNow.getFullYear() + "-" + pad2(virtualNow.getMonth() + 1) + "-" + pad2(virtualNow.getDate());
 }
 
 function resetTestTime() {
@@ -7801,6 +7842,9 @@ function resetTestTime() {
   if (status) status.style.display = "none";
   var panel = document.getElementById("testTimePanel");
   if (panel) panel.style.display = "none";
+  // v26.52+: إعادة حقل التاريخ إلى اليوم الفعلي
+  var tdEl = document.getElementById("td");
+  if (tdEl) { var n0 = new Date(); tdEl.value = n0.getFullYear() + "-" + pad2(n0.getMonth() + 1) + "-" + pad2(n0.getDate()); }
 }
 
 // ===== MESSAGES EDITOR (content.json on GitHub) =====
