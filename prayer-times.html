@@ -6790,7 +6790,13 @@ function updateAudioBtn() {
 }
 function playAudio(audioId) {
   if (!audioEnabled || !audioActivated) return;
-  if (_anyAudioActive && audioId !== "adhanAudio") return;
+  // v26.52+ (نسخة الويب فقط): في وضع اختبار ⏱️ لا تُبتلع التنبيهات أثناء تشغيل صوت آخر —
+  // يُوقف الحالي ويُشغّل الجديد فوراً، وخارج الاختبار يبقى السلوك الأصلي كما هو
+  var _testPlay = testMode && !window.AndroidPrayer && location.href.indexOf("android_asset") === -1;
+  if (_anyAudioActive && audioId !== "adhanAudio") {
+    if (_testPlay) { try { stopAllAudio(); } catch(eTP1) {} }
+    else return;
+  }
   var audioFileMap = {
     "adhanAudio": "adhan.mp3", "iqamaAudio": "iqama.mp3", "duaAudio": "duaAudio.mp3",
     "reminder15Audio": "baki-llsalat-15.mp3", "reminder10Audio": "baki-llsalat-10.mp3", "reminder5Audio": "baki-llsalat-5.mp3",
@@ -6830,7 +6836,10 @@ var _adhanResumeCount = 0;
 var _adhanTargetEnd = 0;
 
 function playAdhan() {
-  currentAdhanPrayer = ""; _anyAudioActive = true; _adhanResumeCount = 0; _adhanTargetEnd = Date.now() + 250000; 
+  currentAdhanPrayer = "";
+  // v26.52+ (نسخة الويب فقط): في وضع الاختبار استبدل الصوت الجارٍ فوراً (لا حجب ولا استئناف لاحق)
+  if (testMode && !window.AndroidPrayer && location.href.indexOf("android_asset") === -1) { try { stopAllAudio(); } catch(eTP2) {} }
+  _anyAudioActive = true; _adhanResumeCount = 0; _adhanTargetEnd = Date.now() + 250000;
   var a = el("adhanAudio");
   if (!a) return;
   _setAdhanHandlers(a); a.volume = 1.0; a.load();
@@ -6940,7 +6949,9 @@ function checkReminders(nowMs) {
   var now = effectiveNow(); // v26.52+: يتبع تحريك الوقت/التاريخ في ⏱️ (نسخة الويب)
   var dateStr = now.toDateString();
   var WINDOW = 5000;
-  var IQAMA_WINDOW = 5000; 
+  var IQAMA_WINDOW = 5000;
+  // v26.52+ (نسخة الويب): نافذة التقاط الأذان/الإقامة/الشروق — 10 دقائق في وضع الاختبار لتسمح بقفزات +10 د، ودقيقتان خارج الاختبار كما كان
+  var _testWin = (testMode && !hasNative) ? 600000 : 120000;
 
   for (var i = 0; i < PRAYER_ORDER.length; i++) {
     var k = PRAYER_ORDER[i], t = prayerTimings[k]; if (!t) continue;
@@ -6959,12 +6970,12 @@ function checkReminders(nowMs) {
         var pre15Key = k + "-pre15-" + dateStr;
         var trig15Ms = prayerMs - reminder15Ms;
         if (_tickPrev < trig15Ms && nowMs >= trig15Ms && !preAdhanPlayed.has(pre15Key)) {
-          preAdhanPlayed.add(pre15Key);
           if (nowMs < prayerMs) {
+            preAdhanPlayed.add(pre15Key); // v26.52+: المفتاح يُستهلك عند التشغيل الفعلي — القفز فوق وقت الصلاة في الاختبار لا يبتلع التنبيه
             var label15 = (k === "Sunrise") ? "\u0634\u0631\u0648\u0642 \u0627\u0644\u0634\u0645\u0633" : "\u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k];
             showNotification("\u23F0 \u062A\u0646\u0628\u064A\u0647: " + label15 + " \u0628\u0639\u062F 15 \u062F\u0642\u064A\u0642\u0629");
             if (k === "Sunrise") playShorouq15(); else playReminder15();
-          }
+          } else if (!(testMode && !hasNative)) { preAdhanPlayed.add(pre15Key); }
         }
       }
       if (!hasNative) {
@@ -6972,12 +6983,12 @@ function checkReminders(nowMs) {
         var pre10Key = k + "-pre10-" + dateStr;
         var trig10Ms = prayerMs - reminder10Ms;
         if (_tickPrev < trig10Ms && nowMs >= trig10Ms && !preAdhanPlayed.has(pre10Key)) {
-          preAdhanPlayed.add(pre10Key);
           if (nowMs < prayerMs) {
+            preAdhanPlayed.add(pre10Key); // v26.52+: المفتاح يُستهلك عند التشغيل الفعلي
             var label10 = (k === "Sunrise") ? "\u0634\u0631\u0648\u0642 \u0627\u0644\u0634\u0645\u0633" : "\u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k];
             showNotification("\u23F0 \u062A\u0646\u0628\u064A\u0647: " + label10 + " \u0628\u0639\u062F 10 \u062F\u0642\u0627\u0626\u0642");
             if (k === "Sunrise") playShorouq10(); else playReminder10();
-          }
+          } else if (!(testMode && !hasNative)) { preAdhanPlayed.add(pre10Key); }
         }
       }
       if (!hasNative) {
@@ -6985,12 +6996,12 @@ function checkReminders(nowMs) {
         var pre5Key = k + "-pre5-" + dateStr;
         var trig5Ms = prayerMs - reminder5Ms;
         if (_tickPrev < trig5Ms && nowMs >= trig5Ms && !preAdhanPlayed.has(pre5Key)) {
-          preAdhanPlayed.add(pre5Key);
           if (nowMs < prayerMs) {
+            preAdhanPlayed.add(pre5Key); // v26.52+: المفتاح يُستهلك عند التشغيل الفعلي
             var label5 = (k === "Sunrise") ? "\u0634\u0631\u0648\u0642 \u0627\u0644\u0634\u0645\u0633" : "\u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k];
             showNotification("\u23F0 \u062A\u0646\u0628\u064A\u0647: " + label5 + " \u0628\u0639\u062F 5 \u062F\u0642\u0627\u0626\u0642");
             if (k === "Sunrise") playShorouq5(); else playReminder5();
-          }
+          } else if (!(testMode && !hasNative)) { preAdhanPlayed.add(pre5Key); }
         }
       }
     }
@@ -7002,11 +7013,11 @@ function checkReminders(nowMs) {
         var sahoorW = prayerMs - 60 * 60 * 1000;
         var sahoorKey = "Fajr-sahoor-" + dateStr;
         if (_tickPrev < sahoorW && nowMs >= sahoorW && !preAdhanPlayed.has(sahoorKey)) {
-          preAdhanPlayed.add(sahoorKey);
           if (nowMs < prayerMs) {
+            preAdhanPlayed.add(sahoorKey); // v26.52+: استهلاك عند التشغيل الفعلي فقط
             showNotification("🌙 ها هو وقت السحور — باقي ساعة على أذان الفجر");
             playAudio("ramadanSahoorAudio");
-          }
+          } else if (!(testMode && !hasNative)) { preAdhanPlayed.add(sahoorKey); }
         }
       }
       if (ramadanAlertSettings.ektarab) {
@@ -7016,11 +7027,11 @@ function checkReminders(nowMs) {
           var ektW = prayerMs - ektListW[ew] * 60 * 1000 + (set.alarm ? RAMADAN_EKTARAB_DELAY_MS : 0);
           var ektKeyW = "Fajr-ektarab-" + ektListW[ew] + "-" + dateStr;
           if (_tickPrev < ektW && nowMs >= ektW && !preAdhanPlayed.has(ektKeyW)) {
-            preAdhanPlayed.add(ektKeyW);
             if (nowMs < prayerMs) {
+              preAdhanPlayed.add(ektKeyW); // v26.52+: استهلاك عند التشغيل الفعلي فقط
               showNotification("🌙 اقترب أذان الفجر — بعد " + ektUnitsW[ektListW[ew]]);
               playAudio("ramadanFajrNearAudio");
-            }
+            } else if (!(testMode && !hasNative)) { preAdhanPlayed.add(ektKeyW); }
           }
         }
       }
@@ -7030,21 +7041,21 @@ function checkReminders(nowMs) {
       if (set.alarm) {
         var srKey = "Sunrise-alert-" + dateStr;
         if (nowMs >= prayerMs && !sunrisePlayed.has(srKey)) {
-          sunrisePlayed.add(srKey);
-          if (nowMs - prayerMs <= 120000 && _tickPrev < prayerMs) {
+          if (nowMs - prayerMs <= _testWin && _tickPrev < prayerMs) {
+            sunrisePlayed.add(srKey); // v26.52+: نافذة موسعة + استهلاك عند التشغيل فقط
             showNotification("\u2600\uFE0F \u062D\u0627\u0646 \u0648\u0642\u062A \u0634\u0631\u0648\u0642 \u0627\u0644\u0634\u0645\u0633");
             if (hasNative) {
               try { AndroidPrayer.playAudioNow("shorouq.mp3", "☀️ حان وقت شروق الشمس", "شروق الشمس"); } catch(e) { playShorouq(); }
             } else { playShorouq(); }
-          }
+          } else if (!(testMode && !hasNative)) { sunrisePlayed.add(srKey); }
         }
       }
     } else {
       if (set.adhan) {
         var adhanKey = k + "-adhan-" + dateStr;
         if (nowMs >= prayerMs && !adhanPlayed.has(adhanKey)) {
-          adhanPlayed.add(adhanKey);
-          if (nowMs - prayerMs <= 120000 && _tickPrev < prayerMs) {
+          if (nowMs - prayerMs <= _testWin && _tickPrev < prayerMs) {
+            adhanPlayed.add(adhanKey); // v26.52+: نافذة موسعة + استهلاك عند التشغيل فقط
             currentAdhanPrayer = k;
             showNotification("\uD83C\uDFE4 \u062D\u0627\u0646 \u0648\u0642\u062A \u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k] + " - \u0627\u0644\u0623\u0630\u0627\u0646");
             if (hasNative) {
@@ -7059,7 +7070,7 @@ function checkReminders(nowMs) {
               adhanEndMs = 0;
               playAdhan();
             }
-          }
+          } else if (!(testMode && !hasNative)) { adhanPlayed.add(adhanKey); }
         }
       }
 
@@ -7067,8 +7078,8 @@ function checkReminders(nowMs) {
         var iqMs = prayerMs + (iqamaOffsets[k] || 10) * 60000;
         var iqKey = k + "-iqama-" + dateStr;
         if (nowMs >= iqMs && !iqamaPlayedSet.has(iqKey)) {
-          iqamaPlayedSet.add(iqKey);
-          if (nowMs - iqMs <= 120000 && _tickPrev < iqMs) {
+          if (nowMs - iqMs <= _testWin && _tickPrev < iqMs) {
+          iqamaPlayedSet.add(iqKey); // v26.52+: نافذة موسعة + استهلاك عند التشغيل فقط
           showNotification("\u23F0 \u062D\u0627\u0646 \u0648\u0642\u062A \u0625\u0642\u0627\u0645\u0629 \u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k]);
           if (hasNative) {
             try {
@@ -7076,7 +7087,7 @@ function checkReminders(nowMs) {
               AndroidPrayer.playAudioNow("iqama.mp3", iqamaTitle, "الإقامة");
             } catch(e) { playIqama(); }
           } else {
-            if (_anyAudioActive) {
+            if (_anyAudioActive && !(testMode && !hasNative)) { // v26.52+: في الاختبار استبدل الصوت الجارٍ فوراً بدل الانتظار
               (function(prayerK) {
                 var _waitIq = setInterval(function() {
                   if (!_anyAudioActive) {
@@ -7092,7 +7103,7 @@ function checkReminders(nowMs) {
               playIqama();
             }
           }
-          }
+          } else if (!(testMode && !hasNative)) { iqamaPlayedSet.add(iqKey); }
         }
       }
     }
@@ -7840,7 +7851,7 @@ function createTestPanel() {
     '<button onclick="addTestTime(0,10,0)" style="flex:1;background:#3b82f6;color:white;border:none;border-radius:4px;padding:2px;cursor:pointer;font-size:10px;">+10 د</button>' +
     '<button onclick="addTestTime(0,1,0)" style="flex:1;background:#3b82f6;color:white;border:none;border-radius:4px;padding:2px;cursor:pointer;font-size:10px;">+1 د</button>' +
     '</div>' +
-    '<div style="margin-top:4px;font-size:9px;color:#9ca3af;line-height:1.6;direction:rtl;">يُطبَّق التاريخ على التطبيق فوراً (التاريخ الميلادي والهجري وصندوق رمضان). لاختبار تنبيهات رمضان: اختر تاريخاً في رمضان واضبط الوقت قبل أذان الفجر الحالي بساعة تقريباً — تُطلق التنبيهات عند تقاطع أوقاتها (المواقيت نفسها تبقى مواقيت اليوم الفعلي)</div>' +
+    '<div style="margin-top:4px;font-size:9px;color:#9ca3af;line-height:1.6;direction:rtl;">يُطبَّق التاريخ على التطبيق فوراً (الميلادي والهجري وصندوق رمضان). لاختبار التنبيهات: اختر تاريخاً في رمضان واضبط الوقت قبل أذان الفجر الحالي بساعة تقريباً ثم تقدّم بـ+10 د أو +1 د — التنبيهات تتبدل تلقائياً حتى أثناء تشغيل صوت آخر (المواقيت نفسها تبقى مواقيت اليوم الفعلي)</div>' +
     '<div id="testStatus" style="margin-top:6px;text-align:center;font-size:11px;color:#f59e0b;font-weight:bold;display:none;">⏱️ الوقت متقدم: --:--:--</div>';
   document.body.appendChild(panel);
 }
