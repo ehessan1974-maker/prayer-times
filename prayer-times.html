@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;700&display=swap" media="print" onload="this.media='all';">
-<title>🕌 مواقيت الصلاة v26.52</title>
+<title>🕌 مواقيت الصلاة v26.54</title>
 <!-- v26.11: بحث شامل في كل كتب الأحاديث — خيار «كل الكتب» افتراضياً في البحث مع تحميل الفهارس بالتوازي مرة واحدة لكل جلسة وعرض النتائج مجمّعة حسب الكتاب مع الانتقال المباشر لأي كتاب -->
 <!-- v13: طريقة الحساب (22 طريقة + مذهب العصر) + بحث عالمي عن المدن (Open-Meteo) + اسم الموقع التلقائي -->
 <!-- v14: بوصلة القبلة التفاعلية (حساس الاتجاه + زاوية القبلة الدقيقة نحو مكة) + الوضع الليلي/النهاري مع حفظ التفضيل -->
@@ -821,6 +821,53 @@ body.dark-mode .msged-audience-add-name { background:#0f1f18; color:#e2e8f0; bor
 @keyframes infoScrollUp {
   0% { transform: translateY(0); }
   100% { transform: translateY(-50%); }
+}
+/* ===== v26.54: زرّا التحكم بخانة البيانات المتحركة (الارتفاع 📐 + السرعة ⏩) =====
+   أصناف صريحة لكل مستوى بدل متغيرات CSS — توافق كل المتصفحات القديمة.
+   الأصلي: 220px — ×2: 440px — ×3: 660px (النمو نحو الأسفل يدففع ما تحته طبيعياً)
+   والخط يكبر مع كل مستوى (×1.4 ثم ×1.8) لتكون القراءة أسلس فعلاً لا مجرد مساحة أطول */
+.info-card.vertical-scroll-mode.vc-size-2 { height: 440px; min-height: 440px; }
+.info-card.vertical-scroll-mode.vc-size-3 { height: 660px; min-height: 660px; }
+.info-card.vertical-scroll-mode.vc-size-2 .info-track-text { font-size: 16.8px; }
+.info-card.vertical-scroll-mode.vc-size-2 .info-track-icon { font-size: 18.2px; }
+.info-card.vertical-scroll-mode.vc-size-2 .info-track-source { font-size: 12.6px; }
+.info-card.vertical-scroll-mode.vc-size-3 .info-track-text { font-size: 21.6px; }
+.info-card.vertical-scroll-mode.vc-size-3 .info-track-icon { font-size: 23.4px; }
+.info-card.vertical-scroll-mode.vc-size-3 .info-track-source { font-size: 16.2px; }
+@media screen and (min-width: 1920px) {
+  .info-card.vertical-scroll-mode.vc-size-2 { height: 600px; min-height: 600px; }
+  .info-card.vertical-scroll-mode.vc-size-3 { height: 900px; min-height: 900px; }
+  .info-card.vertical-scroll-mode.vc-size-2 .info-track-text { font-size: 25.2px; }
+  .info-card.vertical-scroll-mode.vc-size-2 .info-track-icon { font-size: 28px; }
+  .info-card.vertical-scroll-mode.vc-size-2 .info-track-source { font-size: 19.6px; }
+  .info-card.vertical-scroll-mode.vc-size-3 .info-track-text { font-size: 32.4px; }
+  .info-card.vertical-scroll-mode.vc-size-3 .info-track-icon { font-size: 36px; }
+  .info-card.vertical-scroll-mode.vc-size-3 .info-track-source { font-size: 25.2px; }
+}
+body.smart .info-card.vertical-scroll-mode.vc-size-2 { height: 880px; min-height: 880px; }
+body.smart .info-card.vertical-scroll-mode.vc-size-3 { height: 1320px; min-height: 1320px; }
+body.smart .info-card.vertical-scroll-mode.vc-size-2 .info-track-text { font-size: 30.8px; }
+body.smart .info-card.vertical-scroll-mode.vc-size-2 .info-track-icon { font-size: 33.6px; }
+body.smart .info-card.vertical-scroll-mode.vc-size-2 .info-track-source { font-size: 21px; }
+body.smart .info-card.vertical-scroll-mode.vc-size-3 .info-track-text { font-size: 39.6px; }
+body.smart .info-card.vertical-scroll-mode.vc-size-3 .info-track-icon { font-size: 43.2px; }
+body.smart .info-card.vertical-scroll-mode.vc-size-3 .info-track-source { font-size: 27px; }
+/* v26.54: شارة المستوى الحالي على الزرين — currentColor يتبع الوضع الليلي/النهاري تلقائياً */
+#infoSizeBtn, #infoSpeedBtn { position: relative; }
+.info-ctl-badge {
+  position: absolute;
+  top: 0;
+  left: 0;
+  font-size: 7px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: currentColor;
+  background: rgba(127,127,127,.2);
+  border: 1px solid rgba(127,127,127,.38);
+  border-radius: 5px;
+  padding: 1px 2px;
+  pointer-events: none;
+  z-index: 1;
 }
 .info-track-card {
   background: rgba(255,255,255,0.6);
@@ -2189,13 +2236,16 @@ body.dark-mode *::-webkit-scrollbar-corner { background: #0f1f18; }
         <button class="icon-btn" id="qiblaBtn" onclick="openQibla()" title="القبلة — البوصلة" style="vertical-align:middle;font-size:13px;font-weight:700;padding:4px 8px;">🕋</button>
         <button class="icon-btn" id="themeBtn" onclick="toggleTheme()" title="الوضع الليلي/النهاري" style="vertical-align:middle;">🌙</button>
         <button class="icon-btn" onclick="openSettings()" title="الإعدادات" style="vertical-align:middle;">⚙️</button>
+        <!-- v26.54: زرّا التحكم بخانة البيانات المتحركة بطلب المستخدم — 📐 الارتفاع نحو الأسفل (الأصلي ← ×2 ← ×3 ثم الأصلي) و⏩ سرعة المرور (بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2) — الشارة تعرض المستوى والحفظ محلياً -->
+        <button class="icon-btn" id="infoSizeBtn" onclick="cycleInfoCardSize()" title="ارتفاع خانة البيانات المتحركة — كل ضغطة تكبّرها نحو الأسفل (الأصلي ← ×2 ← ×3) والثالثة تعيد الحجم الأصلي — والخط يكبر معها لتسهيل القراءة" style="vertical-align:middle;">📐<span id="infoSizeBadge" class="info-ctl-badge" style="display:none;"></span></button>
+        <button class="icon-btn" id="infoSpeedBtn" onclick="cycleInfoScrollSpeed()" title="سرعة مرور البيانات المتحركة — كل ضغطة تنتقل بين: بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2 ثم تعود للبطيء" style="vertical-align:middle;">⏩<span id="infoSpeedBadge" class="info-ctl-badge"></span></button>
       </div>
     </div>
     <div class="ramadan-cell">
       <div class="header-ramadan" id="headerRamadanBox" style="display:none;"></div>
     </div>
     <div class="title-cell">
-      <h1 style="font-size:13px;font-weight:700;color:#065f46;">🕌 مواقيت الصلاة <span id="hdrAppVer" class="hdr-app-ver" style="font-size:9px;font-weight:700;color:inherit;background:rgba(6,95,70,.09);border:1px solid rgba(6,95,70,.16);border-radius:6px;padding:1px 5px;vertical-align:middle;white-space:nowrap;">v26.52</span></h1>
+      <h1 style="font-size:13px;font-weight:700;color:#065f46;">🕌 مواقيت الصلاة <span id="hdrAppVer" class="hdr-app-ver" style="font-size:9px;font-weight:700;color:inherit;background:rgba(6,95,70,.09);border:1px solid rgba(6,95,70,.16);border-radius:6px;padding:1px 5px;vertical-align:middle;white-space:nowrap;">v26.54</span></h1>
     </div>
   </div>
   <div class="header-row2">
@@ -5230,7 +5280,184 @@ function applyConstantScrollSpeed(trackEl) {
   durationSec = Math.round(durationSec);
   trackEl.style.webkitAnimationDuration = durationSec + "s";
   trackEl.style.animationDuration = durationSec + "s";
+  // v26.54: صفّر أي تأخير متبقٍ من استعادة سابقة حتى يبدأ الرسم الجديد من موضع متوقع
+  trackEl.style.webkitAnimationDelay = "0s";
+  trackEl.style.animationDelay = "0s";
 }
+
+// ===== v26.54: زرّا التحكم بخانة البيانات المتحركة (الارتفاع 📐 + السرعة ⏩) بطلب المستخدم =====
+// 📐 الارتفاع: الأصلي ← ×2 ← ×3 ثم يعود للأصلي — والخط يكبر مع كل مستوى (×1.4 ثم ×1.8)
+// ⏩ السرعة: دورة بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2 — الشارة على الزر تعرض المستوى
+// الاختيار يُحفظ في localStorage ويُعاد تطبيقه عند كل فتح، وتغيّر السرعة أو الحجم
+// لا يقفز بالموضع: الحركة تُجمَّد على إزاحتها الحالية ثم تُستأنف من النسبة نفسها
+// بأسلوب restoreAutoScroll المعمول به (delay سالب يحفظ نسبة التقدم)
+var INFO_CARD_SCALES = [1, 2, 3];
+var INFO_CARD_FONT_SC = [1, 1.4, 1.8];
+var INFO_SPEED_STEPS = [0.5, 1, 1.5, 2];
+var INFO_CARD_BASE_PX_PER_SEC = 20;
+var infoCardScaleIdx = 0;
+var infoSpeedIdx = 1;
+var _infoCtlSeq = 0;
+
+function saveInfoCtlPrefs() {
+  try {
+    localStorage.setItem("info-card-scale", String(infoCardScaleIdx));
+    localStorage.setItem("info-card-speed", String(infoSpeedIdx));
+  } catch (e) {}
+}
+
+function loadInfoCtlPrefs() {
+  try {
+    var s = parseInt(localStorage.getItem("info-card-scale"), 10);
+    if (isNaN(s) || s < 0 || s >= INFO_CARD_SCALES.length) s = 0;
+    var v = parseInt(localStorage.getItem("info-card-speed"), 10);
+    if (isNaN(v) || v < 0 || v >= INFO_SPEED_STEPS.length) v = 1;
+    infoCardScaleIdx = s;
+    infoSpeedIdx = v;
+  } catch (e) {}
+}
+
+// تطبيق مستوى الارتفاع على البطاقة عبر أصناف صريحة (بدون متغيرات CSS — دعم المتصفحات القديمة)
+function applyInfoCardScale() {
+  var card = el("infoCard");
+  if (card) {
+    if (infoCardScaleIdx === 1) { card.classList.add("vc-size-2"); card.classList.remove("vc-size-3"); }
+    else if (infoCardScaleIdx === 2) { card.classList.add("vc-size-3"); card.classList.remove("vc-size-2"); }
+    else { card.classList.remove("vc-size-2"); card.classList.remove("vc-size-3"); }
+  }
+  var h = INFO_CARD_SCALES[infoCardScaleIdx];
+  var badge = el("infoSizeBadge");
+  if (badge) {
+    badge.textContent = (h === 1) ? "" : "×" + h;
+    badge.style.display = (h === 1) ? "none" : "inline";
+  }
+  var btn = el("infoSizeBtn");
+  if (btn) {
+    btn.title = "ارتفاع خانة البيانات المتحركة — الحالي " + (h === 1 ? "الأصلي" : "×" + h) + ": كل ضغطة تكبّرها نحو الأسفل (الأصلي ← ×2 ← ×3) والثالثة تعيد الحجم الأصلي — والخط يكبر معها لتسهيل القراءة";
+  }
+}
+
+// تطبيق مستوى السرعة على الثابت المعتمد في applyConstantScrollSpeed وتحديث الشارة
+function applyInfoScrollSpeed() {
+  SCROLL_SPEED_PX_PER_SEC = Math.round(INFO_CARD_BASE_PX_PER_SEC * INFO_SPEED_STEPS[infoSpeedIdx]);
+  var st = INFO_SPEED_STEPS[infoSpeedIdx];
+  var lbl = (st === 0.5) ? "½×" : "×" + st;
+  var badge = el("infoSpeedBadge");
+  if (badge) badge.textContent = lbl;
+  var btn = el("infoSpeedBtn");
+  if (btn) {
+    btn.title = "سرعة مرور البيانات المتحركة — الحالية " + lbl + ": كل ضغطة تنتقل بين بطيء ½× وعادية ×1 وسريعة ×1.5 وأسرع ×2 ثم تعود للبطيء";
+  }
+}
+
+// إعادة تشغيل حركة التمرير العمودي من الموضع البصري نفسه دون قفزة (v26.54)
+// mutateFn: تغيير التخطيط المطلوب (أصناف الارتفاع أو ثابت السرعة) يُطبَّق والأنيميشن مجمد
+// وعند تغيير الحجم/الخط تُحفظ «مرساة القراءة»: أول بطاقة عند الحافة العليا للخانة
+// تبقى في مكانها البصري نفسه رغم تطولّ البطاقات التي فوقها — لا يفقد القارئ مكانه
+function restartInfoScrollPreservingPos(mutateFn) {
+  var card = el("infoCard");
+  var track = el("infoTrack");
+  var runMutate = function() { if (typeof mutateFn === "function") { try { mutateFn(); } catch (eM) {} } };
+  if (!card || !track) { runMutate(); return; }
+  if (!card.classList.contains("vertical-scroll-mode")) { runMutate(); return; }
+  if (!track.querySelector(".info-track-card")) { runMutate(); return; } // لا محتوى بعد — applyConstantScrollSpeed يتكفل بها عند الرسم
+  var seq = ++_infoCtlSeq;
+  try {
+    if (card.classList.contains("inertial-scroll") || card.classList.contains("dragging")) {
+      // أثناء السحب/القصور الذاتي الأنيميشن موقوف أصلاً — يكفي تحديث المدة:
+      // restoreAutoScroll سيقرأها لاحقاً ويستأنف من موضع اليد بالسرعة الجديدة
+      runMutate();
+      var fullD = track.scrollHeight;
+      if (fullD > 10) {
+        var dSecD = Math.max(6, Math.round((fullD / 2) / SCROLL_SPEED_PX_PER_SEC));
+        track.style.webkitAnimationDuration = dSecD + "s";
+        track.style.animationDuration = dSecD + "s";
+      }
+      return;
+    }
+    // قياس الموضع الحالي ومرساة القراءة قبل أي تغيير (لقطة متزامنة واحدة)
+    var ty = 0;
+    var m = getComputedStyle(track).transform || getComputedStyle(track).webkitTransform || "";
+    if (m && m.indexOf("matrix") === 0) {
+      var parts = m.split(",");
+      ty = parseFloat(parts[parts.length - 1]) || 0;
+    }
+    var anchorIdx = "";
+    var d0 = 0;
+    var cardRect = card.getBoundingClientRect();
+    var trackRect = track.getBoundingClientRect();
+    var cards = track.querySelectorAll(".info-track-card");
+    for (var ci = 0; ci < cards.length; ci++) {
+      var cr = cards[ci].getBoundingClientRect();
+      if (cr.bottom > cardRect.top + 4) { anchorIdx = cards[ci].getAttribute("data-info-idx") || ""; d0 = cr.top - trackRect.top; break; }
+    }
+    // تجميد الحركة وتثبيت الإزاحة في دفعة أنماط واحدة (لا وميض بين الحالتين)
+    track.style.webkitAnimationName = "none";
+    track.style.animationName = "none";
+    track.style.webkitTransform = "translateY(" + ty + "px)";
+    track.style.transform = "translateY(" + ty + "px)";
+    void track.offsetHeight;
+    // تغيير التخطيط (ارتفاع/خط/سرعة) والأنيميشن مجمد والموضع مثبت
+    runMutate();
+    // بعد تغيّر الخط/الارتفاع أعِد القياس واحسب الإزاحة التي تُبقي المرساة ثابتة
+    var oneCopy = track.scrollHeight / 2;
+    if (!oneCopy || oneCopy <= 0) return;
+    var tyNew = ty;
+    if (anchorIdx !== "") {
+      var a2 = track.querySelector('.info-track-card[data-info-idx="' + anchorIdx + '"]');
+      if (a2) {
+        var d1 = a2.getBoundingClientRect().top - track.getBoundingClientRect().top;
+        tyNew = ty + (d0 - d1);
+      }
+    }
+    var wrapped = ((tyNew % oneCopy) + oneCopy) % oneCopy;
+    if (wrapped > 0) wrapped -= oneCopy;
+    var progress = (-wrapped) / oneCopy;
+    if (progress < 0) progress = 0;
+    if (progress >= 0.999) progress = 0;
+    var durationSec = Math.max(6, Math.round(oneCopy / SCROLL_SPEED_PX_PER_SEC));
+    // المدة الجديدة مع delay سالب يحفظ نسبة التقدم ثم إعادة تشغيل الأنيميشن:
+    // إزالة animation-name:inline تُعيد اسم الحركة من ورقة الأنماط وتبدأ خطاً زمنياً جديداً
+    // بينما تبقى المدة والتأخير المحفوظان inline كما كُتبا (نمط restoreAutoScroll نفسه)
+    track.style.webkitAnimationDuration = durationSec + "s";
+    track.style.animationDuration = durationSec + "s";
+    track.style.webkitAnimationDelay = (-progress * durationSec) + "s";
+    track.style.animationDelay = (-progress * durationSec) + "s";
+    track.style.webkitAnimationName = "";
+    track.style.animationName = "";
+    // بعد إطارَي رسم أمسح الإزاحة المثبتة — الأنيميشن صار يقود التحويل
+    requestAnimationFrame(function() {
+      if (seq !== _infoCtlSeq) return;
+      requestAnimationFrame(function() {
+        if (seq !== _infoCtlSeq) return;
+        track.style.webkitTransform = "";
+        track.style.transform = "";
+      });
+    });
+  } catch (e) {
+    // أمان: أعِد تفعيل الأنيميشن مهما حدث
+    try { track.style.webkitAnimationName = ""; track.style.animationName = ""; } catch (e2) {}
+  }
+}
+
+function cycleInfoCardSize() {
+  infoCardScaleIdx = (infoCardScaleIdx + 1) % INFO_CARD_SCALES.length;
+  saveInfoCtlPrefs();
+  restartInfoScrollPreservingPos(applyInfoCardScale);
+}
+
+function cycleInfoScrollSpeed() {
+  infoSpeedIdx = (infoSpeedIdx + 1) % INFO_SPEED_STEPS.length;
+  saveInfoCtlPrefs();
+  restartInfoScrollPreservingPos(applyInfoScrollSpeed);
+}
+
+// تطبيق التفضيلات المحفوظة عند الإقلاع — قبل أول رسم للبطاقة ليعمل أول applyConstantScrollSpeed بالسرعة الصحيحة
+try {
+  loadInfoCtlPrefs();
+  applyInfoCardScale();
+  applyInfoScrollSpeed();
+} catch (eIctl) {}
 
 function displayCurrentInfo(force) {
   if (!onlineInfoEnabled) return;
@@ -13738,7 +13965,7 @@ var UPDATE_SOURCE_URLS = [
 ];
 var APP_VERSION_KEY = "pt-app-version";
 var APP_VERSION_CHECK_INTERVAL = 60 * 1000; // كل دقيقة (v20.2: تقليل الفاصل لتسريع التحديث)
-var CURRENT_APP_VERSION = "26.53"; // النسخة الحالية — تُقارن مع version.json على GitHub (v26.53: وضع الصيام والثلث الأخير بطلب المستخدم — قسم جديد «🌙 إعدادات وضع الصيام» بمفتاح «تفعيل وضع الصيام» وأولوية واضحة: الاختيار اليدوي يُحفظ حتى بداية الشهر الهجري التالي ثم يعود للتلقائي (تفعيل تلقائي عند دخول رمضان وإيقاف عند خروجه افتراضياً) — أصوات الصيام الأربعة: «حان الآن موعد أذان المغرب» قبل الأذان بـ7 ثوانٍ، السحور بساعة ونصف وبساعة قبل الفجر (ملفات عربية جديدة في public)، و«اقترب أذان الفجر» ektarabalfajr.mp3 بتوقيته السابق 15/10/5 د — كلها ضمن وضع الصيام فقط — وإلغاء الصوت القديم hanawaktalsahoor.mp3 نهائياً — وتنبيه جديد مستقل «بدء الآن الثلث الأخير من الليل» يعمل طوال العام في قسم الأصوات الروتينية: المغرب + ثلثا مدة الليل من المواقيت الفعلية مع عبور منتصف الليل ومرة واحدة في الليلة) — (v26.52: ميزة «تنبيهات شهر رمضان» بطلب المستخدم — قبل أذان الفجر بـ60 دقيقة يطلق صوت «ها هو وقت السحور» hanawaktalsahoor.mp3 وقبل الفجر بـ15 و10 و5 دقائق يطلق صوت «اقترب أذان الفجر» ektarabalfajr.mp3 فور انتهاء التنبيه الأساسي مباشرة (تأخير 12 ثانية) — تعمل في رمضان فقط وتُدار من قسم جديد في الإعدادات «🌙 تنبيهات شهر رمضان» بمفتاحي تفعيل مستقلين محفوظين محلياً — وتعمل في الجدولة الأصلية للـAPK وفي نسخة الويب معاً) — (v26.51: إصلاحان بطلب المستخدم — «⏹ إيقاف الصوت» يبدأ الترجمة فوراً بدون ضغط «ترجمة» (كان onend يفحص trMicOn بعد تصفيره فلا يترجم عند الإيقاف اليدوي) — و«⇄ تبديل الاتجاه» لم يعد ينقل النص الإرشادي «ستظهر الترجمة هنا…» من خانة الناتج الفارغة إلى خانة الإدخال كنص فعلي) — (v26.50: ميزة «🖼️ صورة» — زر جديد بجوار «📷 تصوير» يختار صورة محفوظة على الجهاز (معرض/ملفات) ويقرأ نصها ويرجمه فوراً بنفس محرك التصوير) — (v26.49: إصلاح جذري لزر «🎤 صوت» الذي لم يعمل على الكومبيوتر والموبايل — حذف حاجز getUserMedia السابق لبدء التعرف + رسالة خاصة لمن يفتح التطبيق كملف محلي + فحص وجود مايك + رسائل إرشادية أدق + تنبيه واضح عند «نطق» بلا نص + تحديث رابط APK في بطاقة الإنقاذ) — (v26.48: ميزة «📄 مستند» — ترجمة ملف كامل TXT أو Word .docx أو PDF من داخل المترجم: استخراج النص ثم ترجمته جزءاً جزءاً مع عرض تدريجي ونسبة الإنجاز وحد 12 ميغابايت و60 صفحة) — (v26.47: إصلاح «📷 تصوير» الذي لم يُظهر ترجمة — مهلة مراقبة 120 ثانية + إظهار نسبة كل مرحلة من مراحل القراءة + خادم نسخ احتياطي عبر الإنترنت يعمل تلقائياً عند تعذّر المحرك المحلي أو قِدم المتصفح) — (v26.46: زر «📷 تصوير» يفتح كاميرا الجهاز مباشرة في تطبيق الأندرويد 26.46 + تصغير الصورة تلقائياً قبل التعرف لتوفير الذاكرة على الأجهزة الضعيفة + فحص قِدم المتصفح ورسائل إرشادية عند عدم فتح الكاميرا) — (v26.44: زرّا «ناطق» في المترجم صارا «نطق» بطلب المستخدم — توحيداً مع زر «نطق» في بطاقة القاموس) — (v26.43: القاموس العام يعمل في الاتجاه عربي→إنكليزي — سد فجوة الكلمات الشائعة +61,836 مدخلاً) — (v26.42: أزرار نطق/نسخ تحت خانة الترجمة الأولى + خانة ثانية للمعاني) — (v26.40: بطاقة النتيجة بلا أمثلة نهائياً — المعنى + الفونيتيكس + زر نطق الكلمة الإنجليزية + نسخ + بحث موسع + نوع الكلمة بالإنكليزية + نجوم تفضيل 1-5 لكل معنى تُحفظ دائماً وتتحكم بترتيب النتائج كخيارات مفضلة — وأزرار استبدال/تحقق وعدّل/تجاهل عند الاختلاف مع ترجمة جوجل بنفس النمط الجاري)
+var CURRENT_APP_VERSION = "26.54"; // النسخة الحالية — تُقارن مع version.json على GitHub (v26.54: زرّا التحكم بخانة البيانات المتحركة بطلب المستخدم — 📐 زر ارتفاع الخانة بجانب صف الأزرار العلوي: ضغطة أولى تكبّر الخانة نحو الأسفل ×2 وضغطة ثانية ×3 وضغطة ثالثة تعيد الحجم الأصلي — وخط البطاقة يكبر مع كل مستوى (×1.4 ثم ×1.8) على الجوال والشاشات الكبيرة ووضع الشاشة الذكية معاً لتكون القراءة أسلس فعلاً — ⏩ زر سرعة مرور البيانات في الصف نفسه: دورة بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2 ثم تعود للبطيء — شارة صغيرة على كل زر تعرض المستوى الحالي وتشرح تلميح الزر التفاصيل — تغيير السرعة أو الحجم لا يقفز بالموضع: الحركة تُستأنف من الموضع البصري نفسه بأسلوب استعادة السحب (delay سالب يحفظ نسبة التقدم) — الاختياران يُحفظان محلياً ويعودان عند كل فتح — يعملان مع الإيقاف المؤقت وأثناء السحب دون تعارض) — (v26.53: وضع الصيام والثلث الأخير بطلب المستخدم — قسم جديد «🌙 إعدادات وضع الصيام» بمفتاح «تفعيل وضع الصيام» وأولوية واضحة: الاختيار اليدوي يُحفظ حتى بداية الشهر الهجري التالي ثم يعود للتلقائي (تفعيل تلقائي عند دخول رمضان وإيقاف عند خروجه افتراضياً) — أصوات الصيام الأربعة: «حان الآن موعد أذان المغرب» قبل الأذان بـ7 ثوانٍ، السحور بساعة ونصف وبساعة قبل الفجر (ملفات عربية جديدة في public)، و«اقترب أذان الفجر» ektarabalfajr.mp3 بتوقيته السابق 15/10/5 د — كلها ضمن وضع الصيام فقط — وإلغاء الصوت القديم hanawaktalsahoor.mp3 نهائياً — وتنبيه جديد مستقل «بدء الآن الثلث الأخير من الليل» يعمل طوال العام في قسم الأصوات الروتينية: المغرب + ثلثا مدة الليل من المواقيت الفعلية مع عبور منتصف الليل ومرة واحدة في الليلة) — (v26.52: ميزة «تنبيهات شهر رمضان» بطلب المستخدم — قبل أذان الفجر بـ60 دقيقة يطلق صوت «ها هو وقت السحور» hanawaktalsahoor.mp3 وقبل الفجر بـ15 و10 و5 دقائق يطلق صوت «اقترب أذان الفجر» ektarabalfajr.mp3 فور انتهاء التنبيه الأساسي مباشرة (تأخير 12 ثانية) — تعمل في رمضان فقط وتُدار من قسم جديد في الإعدادات «🌙 تنبيهات شهر رمضان» بمفتاحي تفعيل مستقلين محفوظين محلياً — وتعمل في الجدولة الأصلية للـAPK وفي نسخة الويب معاً) — (v26.51: إصلاحان بطلب المستخدم — «⏹ إيقاف الصوت» يبدأ الترجمة فوراً بدون ضغط «ترجمة» (كان onend يفحص trMicOn بعد تصفيره فلا يترجم عند الإيقاف اليدوي) — و«⇄ تبديل الاتجاه» لم يعد ينقل النص الإرشادي «ستظهر الترجمة هنا…» من خانة الناتج الفارغة إلى خانة الإدخال كنص فعلي) — (v26.50: ميزة «🖼️ صورة» — زر جديد بجوار «📷 تصوير» يختار صورة محفوظة على الجهاز (معرض/ملفات) ويقرأ نصها ويرجمه فوراً بنفس محرك التصوير) — (v26.49: إصلاح جذري لزر «🎤 صوت» الذي لم يعمل على الكومبيوتر والموبايل — حذف حاجز getUserMedia السابق لبدء التعرف + رسالة خاصة لمن يفتح التطبيق كملف محلي + فحص وجود مايك + رسائل إرشادية أدق + تنبيه واضح عند «نطق» بلا نص + تحديث رابط APK في بطاقة الإنقاذ) — (v26.48: ميزة «📄 مستند» — ترجمة ملف كامل TXT أو Word .docx أو PDF من داخل المترجم: استخراج النص ثم ترجمته جزءاً جزءاً مع عرض تدريجي ونسبة الإنجاز وحد 12 ميغابايت و60 صفحة) — (v26.47: إصلاح «📷 تصوير» الذي لم يُظهر ترجمة — مهلة مراقبة 120 ثانية + إظهار نسبة كل مرحلة من مراحل القراءة + خادم نسخ احتياطي عبر الإنترنت يعمل تلقائياً عند تعذّر المحرك المحلي أو قِدم المتصفح) — (v26.46: زر «📷 تصوير» يفتح كاميرا الجهاز مباشرة في تطبيق الأندرويد 26.46 + تصغير الصورة تلقائياً قبل التعرف لتوفير الذاكرة على الأجهزة الضعيفة + فحص قِدم المتصفح ورسائل إرشادية عند عدم فتح الكاميرا) — (v26.44: زرّا «ناطق» في المترجم صارا «نطق» بطلب المستخدم — توحيداً مع زر «نطق» في بطاقة القاموس) — (v26.43: القاموس العام يعمل في الاتجاه عربي→إنكليزي — سد فجوة الكلمات الشائعة +61,836 مدخلاً) — (v26.42: أزرار نطق/نسخ تحت خانة الترجمة الأولى + خانة ثانية للمعاني) — (v26.40: بطاقة النتيجة بلا أمثلة نهائياً — المعنى + الفونيتيكس + زر نطق الكلمة الإنجليزية + نسخ + بحث موسع + نوع الكلمة بالإنكليزية + نجوم تفضيل 1-5 لكل معنى تُحفظ دائماً وتتحكم بترتيب النتائج كخيارات مفضلة — وأزرار استبدال/تحقق وعدّل/تجاهل عند الاختلاف مع ترجمة جوجل بنفس النمط الجاري)
 /* v26.8: العنوان وشارة الرأس تُبنى دائماً من CURRENT_APP_VERSION — تطابق مضمون بين المعروض والنسخة الفعلية */
 try {
   document.title = "🕌 مواقيت الصلاة v" + CURRENT_APP_VERSION;
