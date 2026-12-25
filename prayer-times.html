@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;700&display=swap" media="print" onload="this.media='all';">
-<title>🕌 مواقيت الصلاة v26.54</title>
+<title>🕌 مواقيت الصلاة v26.55</title>
 <!-- v26.11: بحث شامل في كل كتب الأحاديث — خيار «كل الكتب» افتراضياً في البحث مع تحميل الفهارس بالتوازي مرة واحدة لكل جلسة وعرض النتائج مجمّعة حسب الكتاب مع الانتقال المباشر لأي كتاب -->
 <!-- v13: طريقة الحساب (22 طريقة + مذهب العصر) + بحث عالمي عن المدن (Open-Meteo) + اسم الموقع التلقائي -->
 <!-- v14: بوصلة القبلة التفاعلية (حساس الاتجاه + زاوية القبلة الدقيقة نحو مكة) + الوضع الليلي/النهاري مع حفظ التفضيل -->
@@ -869,6 +869,77 @@ body.smart .info-card.vertical-scroll-mode.vc-size-3 .info-track-source { font-s
   pointer-events: none;
   z-index: 1;
 }
+/* ===== v26.55: نافذة مشاركة بيانات الخانة المتحركة ===== */
+.is-row {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 7px 9px;
+  margin-bottom: 6px;
+  text-align: right;
+  cursor: pointer;
+  font-size: 11px;
+  color: #374151;
+  line-height: 1.7;
+}
+.is-row:active { background: #ecfdf5; }
+.is-row-src { font-size: 9px; color: #6b7280; margin-top: 2px; }
+.is-preview {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 10px;
+  padding: 10px;
+  font-size: 12px;
+  color: #065f46;
+  line-height: 1.9;
+  white-space: pre-line;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+.is-share-area { border-top: 1px dashed #cbd5e1; margin-top: 10px; padding-top: 10px; display: none; }
+.is-share-area.show { display: block; }
+.is-targets { text-align: center; margin-top: 8px; }
+.is-tgt {
+  display: inline-block;
+  width: 31%;
+  margin: 2px;
+  padding: 8px 4px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: center;
+  color: #374151;
+  box-sizing: border-box;
+  vertical-align: middle;
+}
+#isShareText {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 90px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px;
+  font-size: 11.5px;
+  line-height: 1.8;
+  resize: vertical;
+  background: #f8fafc;
+  color: #1f2937;
+  font-family: inherit;
+  direction: rtl;
+  text-align: right;
+}
+.is-empty { font-size: 11px; color: #6b7280; text-align: center; padding: 12px 6px; }
+body.dark-mode .is-row { background: #15201b; border-color: #2b4a3a; color: #e8f5ee; }
+body.dark-mode .is-row:active { background: #0f2a1c; }
+body.dark-mode .is-row-src { color: #9fb8ab; }
+body.dark-mode .is-preview { background: #0f2a1c; border-color: #2f7d5c; color: #a7f3d0; }
+body.dark-mode .is-share-area { border-color: #2b4a3a; }
+body.dark-mode .is-tgt { background: #15201b; border-color: #2b4a3a; color: #e8f5ee; }
+body.dark-mode #isShareText { background: #0f1a15; border-color: #2b4a3a; color: #e8f5ee; }
+body.dark-mode .is-empty { color: #9fb8ab; }
 .info-track-card {
   background: rgba(255,255,255,0.6);
   border-right: 3px solid #f59e0b;
@@ -2239,13 +2310,15 @@ body.dark-mode *::-webkit-scrollbar-corner { background: #0f1f18; }
         <!-- v26.54: زرّا التحكم بخانة البيانات المتحركة بطلب المستخدم — 📐 الارتفاع نحو الأسفل (الأصلي ← ×2 ← ×3 ثم الأصلي) و⏩ سرعة المرور (بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2) — الشارة تعرض المستوى والحفظ محلياً -->
         <button class="icon-btn" id="infoSizeBtn" onclick="cycleInfoCardSize()" title="ارتفاع خانة البيانات المتحركة — كل ضغطة تكبّرها نحو الأسفل (الأصلي ← ×2 ← ×3) والثالثة تعيد الحجم الأصلي — والخط يكبر معها لتسهيل القراءة" style="vertical-align:middle;">📐<span id="infoSizeBadge" class="info-ctl-badge" style="display:none;"></span></button>
         <button class="icon-btn" id="infoSpeedBtn" onclick="cycleInfoScrollSpeed()" title="سرعة مرور البيانات المتحركة — كل ضغطة تنتقل بين: بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2 ثم تعود للبطيء" style="vertical-align:middle;">⏩<span id="infoSpeedBadge" class="info-ctl-badge"></span></button>
+        <!-- v26.55: زر مشاركة بيانات الخانة المتحركة — المقطع الحالي أو مقطع تختاره أو قسم كاملاً -->
+        <button class="icon-btn" id="infoShareBtn" onclick="openInfoShareModal()" title="مشاركة بيانات الخانة المتحركة — المقطع الحالي أو مقطع تختاره أو قسم كاملاً — عبر واتساب وتلغرام وأي تطبيق مشاركة على جهازك" style="vertical-align:middle;">📤</button>
       </div>
     </div>
     <div class="ramadan-cell">
       <div class="header-ramadan" id="headerRamadanBox" style="display:none;"></div>
     </div>
     <div class="title-cell">
-      <h1 style="font-size:13px;font-weight:700;color:#065f46;">🕌 مواقيت الصلاة <span id="hdrAppVer" class="hdr-app-ver" style="font-size:9px;font-weight:700;color:inherit;background:rgba(6,95,70,.09);border:1px solid rgba(6,95,70,.16);border-radius:6px;padding:1px 5px;vertical-align:middle;white-space:nowrap;">v26.54</span></h1>
+      <h1 style="font-size:13px;font-weight:700;color:#065f46;">🕌 مواقيت الصلاة <span id="hdrAppVer" class="hdr-app-ver" style="font-size:9px;font-weight:700;color:inherit;background:rgba(6,95,70,.09);border:1px solid rgba(6,95,70,.16);border-radius:6px;padding:1px 5px;vertical-align:middle;white-space:nowrap;">v26.55</span></h1>
     </div>
   </div>
   <div class="header-row2">
@@ -2548,6 +2621,49 @@ body.dark-mode *::-webkit-scrollbar-corner { background: #0f1f18; }
       <select id="ioCatSelect" onchange="ioRenderItems()" style="width:100%;padding:8px 10px;border:1px solid #a7f3d0;border-radius:8px;font-size:13px;font-family:Tahoma,Arial,sans-serif;background:white;color:#065f46;"></select>
       <div id="ioItemsList" style="max-height:320px;overflow-y:auto;margin-top:8px;"></div>
       <button class="btn btn-outline btn-sm" style="width:100%;margin-top:8px;background:#fef2f2;color:#b91c1c;border-color:#fca5a5;" onclick="ioResetItems()">↩️ استعادة ترتيب عناصر هذا القسم</button>
+    </div>
+  </div>
+  </div></div>
+</div>
+
+<!-- v26.55: نافذة مشاركة بيانات الخانة المتحركة — المقطع الحالي أو مقطع تختاره أو قسم كاملاً -->
+<div class="modal-overlay" id="infoShareModal">
+  <div class="modal-center"><div class="modal-center-inner">
+  <div class="modal" style="max-width:480px;">
+    <button class="modal-close" onclick="closeInfoShareModal()">✕</button>
+    <h2>📤 مشاركة بيانات الخانة المتحركة</h2>
+    <div style="display:flex;gap:6px;margin-bottom:10px;">
+      <button id="isTabCur" class="btn btn-outline btn-sm" onclick="isShowTab('cur')" style="flex:1;background:#059669;color:white;border-color:#059669;font-weight:700;">📌 المقطع الحالي</button>
+      <button id="isTabPick" class="btn btn-outline btn-sm" onclick="isShowTab('pick')" style="flex:1;">🔍 مقطع تختاره</button>
+      <button id="isTabCat" class="btn btn-outline btn-sm" onclick="isShowTab('cat')" style="flex:1;">🗂️ قسم كامل</button>
+    </div>
+    <div id="isCurPane">
+      <div class="sec-desc">المقطع الظاهر الآن أعلى الخانة المتحركة. إن كنت تقرأ مقطعاً آخر انتظر حتى يصعد إلى الحافة العليا، أو استخدم تبويب «مقطع تختاره».</div>
+      <div class="is-preview" id="isCurPreview">…</div>
+      <button class="btn btn-outline btn-sm" style="width:100%;margin-top:8px;background:#f0fdf4;color:#065f46;border-color:#86efac;" onclick="isShareCurrent()">📤 مشاركة هذا المقطع</button>
+    </div>
+    <div id="isPickPane" style="display:none;">
+      <div class="sec-desc">اختر القسم ثم اضغط أي مقطع لمشاركته — بنفس ترتيب الخانة المتحركة.</div>
+      <select id="isPickCat" class="method-select" style="width:100%;padding:7px;font-size:12px;border-radius:8px;border:1px solid #9ca3af;" onchange="isRenderPickList()"></select>
+      <div id="isPickList" style="max-height:260px;overflow-y:auto;margin-top:8px;"></div>
+    </div>
+    <div id="isCatPane" style="display:none;">
+      <div class="sec-desc">مشاركة كل مقاطع القسم المختار في رسالة واحدة مرقّمة مع اسم القسم ورابط التطبيق.</div>
+      <select id="isCatCat" class="method-select" style="width:100%;padding:7px;font-size:12px;border-radius:8px;border:1px solid #9ca3af;" onchange="isUpdateCatBtn()"></select>
+      <button class="btn btn-outline btn-sm" id="isCatBtn" style="width:100%;margin-top:8px;background:#f0fdf4;color:#065f46;border-color:#86efac;" onclick="isShareWholeCat()">📤 مشاركة القسم كاملاً</button>
+    </div>
+    <div class="is-share-area" id="isShareArea">
+      <div class="sec-desc" style="margin-bottom:4px;">يمكنك تعديل النص قبل المشاركة:</div>
+      <textarea id="isShareTextArea" oninput="isSyncFromTextarea()"></textarea>
+      <div class="is-targets">
+        <button class="is-tgt" id="isTgtNative" onclick="isShareNative()" style="background:#059669;color:white;border-color:#059669;display:none;">📤 مشاركة</button>
+        <button class="is-tgt" onclick="isShareVia('whatsapp')" style="background:#25D366;color:white;border-color:#25D366;">🟢 واتساب</button>
+        <button class="is-tgt" onclick="isShareVia('telegram')" style="background:#229ED9;color:white;border-color:#229ED9;">✈️ تلغرام</button>
+        <button class="is-tgt" onclick="isShareVia('x')" style="background:#111827;color:white;border-color:#111827;">𝕏 إكس</button>
+        <button class="is-tgt" onclick="isShareVia('facebook')" style="background:#1877F2;color:white;border-color:#1877F2;">📘 فيسبوك</button>
+        <button class="is-tgt" onclick="isShareCopy()" style="background:#f0fdf4;color:#065f46;border-color:#86efac;">📋 نسخ</button>
+      </div>
+      <div id="isCopyHint" style="font-size:10px;color:#6b7280;margin-top:6px;display:none;">✓ تم نسخ النص — ألصقه في أي تطبيق تريد</div>
     </div>
   </div>
   </div></div>
@@ -5458,6 +5574,223 @@ try {
   applyInfoCardScale();
   applyInfoScrollSpeed();
 } catch (eIctl) {}
+
+// ===== v26.55: مشاركة بيانات الخانة المتحركة (المقطع الحالي / مقطع تختاره / قسم كامل) =====
+// المشاركة الأصلية عبر Web Share API إن توفرت، وإلا روابط مباشرة (واتساب/تلغرام/إكس/فيسبوك)
+// والنسخ للحافظة عبر جسر الأندرويد AndroidPrayer.copyText أو Clipboard API أو القص اليدوي
+// — روابط المشاركة تُفتح عبر openLinkInNewTab (يدعم AndroidPrayer.openExternalUrl في الـAPK)
+var INFO_SHARE_LINK = "https://ehessan1974-maker.github.io/prayer-times/";
+var INFO_SHARE_APP = "🕌 تطبيق مواقيت الصلاة — أذان وأذكار وأحاديث ومعلومات متنوعة";
+var isPreparedText = ""; // النص المُعدّ للمشاركة الحالي
+var isPickCache = [];    // عناصر القسم المعروضة في تبويب «مقطع تختاره» (بنفس ترتيب الخانة)
+
+function openInfoShareModal() {
+  if (!cachedInfoItems || cachedInfoItems.length === 0) {
+    try { alert("لا توجد بيانات بعد — انتظر تحميل الخانة المتحركة ثم أعد المحاولة"); } catch (eAl) {}
+    return;
+  }
+  el("infoShareModal").classList.add("show");
+  isShowTab("cur");
+  isPopulateCats();
+  isRenderCurrent();
+  el("isShareArea").classList.remove("show");
+  el("isCopyHint").style.display = "none";
+}
+
+function closeInfoShareModal() { el("infoShareModal").classList.remove("show"); }
+
+function isShowTab(t) {
+  var act = "flex:1;background:#059669;color:white;border-color:#059669;font-weight:700;";
+  var idle = "flex:1;";
+  el("isTabCur").style.cssText = (t === "cur") ? act : idle;
+  el("isTabPick").style.cssText = (t === "pick") ? act : idle;
+  el("isTabCat").style.cssText = (t === "cat") ? act : idle;
+  el("isCurPane").style.display = (t === "cur") ? "block" : "none";
+  el("isPickPane").style.display = (t === "pick") ? "block" : "none";
+  el("isCatPane").style.display = (t === "cat") ? "block" : "none";
+}
+
+// نص نظيف للمشاركة: وسوم الصور/الفيديو المدمجة تُستبدل بإيموجي، وأكواد HTML تُنزع
+function isCleanText(t) {
+  var s = String(t == null ? "" : t);
+  s = s.replace(/\[img:[^\]\s]+\]/g, "🖼️").replace(/\[video:[^\]\s]+\]/g, "🎬");
+  s = s.replace(/<[^>]*>/g, "");
+  s = s.replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n");
+  return s.trim();
+}
+
+function isTruncate(s, n) {
+  s = String(s == null ? "" : s);
+  if (s.length <= n) return s;
+  return s.slice(0, n).replace(/\s+\S*$/, "") + "…";
+}
+
+// المقطع الحالي: أول بطاقة عند الحافة العليا للخانة (نفس منطق مرساة القراءة v26.54)
+function isCurrentVisibleItem() {
+  try {
+    var card = el("infoCard");
+    var track = el("infoTrack");
+    if (!card || !track) return null;
+    var cRect = card.getBoundingClientRect();
+    var cards = track.querySelectorAll(".info-track-card");
+    for (var i = 0; i < cards.length; i++) {
+      var r = cards[i].getBoundingClientRect();
+      if (r.bottom > cRect.top + 4) {
+        var idx = parseInt(cards[i].getAttribute("data-info-idx"), 10);
+        var items = getFilteredItems();
+        if (isNaN(idx) || !items || !items.length) return null;
+        var n = items.length;
+        return items[((idx % n) + n) % n];
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+// نص مشاركة مقطع واحد + المصدر + تذييل التطبيق
+function isItemShareText(item) {
+  var out = (item.icon ? item.icon + " " : "") + isCleanText(item.text);
+  if (item.src) out += "\n— " + isCleanText(item.src);
+  out += "\n\n" + INFO_SHARE_APP + "\n" + INFO_SHARE_LINK;
+  return out;
+}
+
+// نص مشاركة قسم كامل: كل مقاطعه مرقّمة بنفس ترتيب الخانة
+function isCatShareText(catId) {
+  var items = [];
+  for (var i = 0; i < cachedInfoItems.length; i++) {
+    if (cachedInfoItems[i].cat === catId) items.push(cachedInfoItems[i]);
+  }
+  items = applyInfoOrder(items, catId);
+  var out = catLabelOf(catId) + " — " + items.length + " مقطعاً\n\n";
+  for (var j = 0; j < items.length; j++) {
+    var it = items[j];
+    out += (j + 1) + ") " + (it.icon ? it.icon + " " : "") + isTruncate(isCleanText(it.text), 300);
+    if (it.src) out += "\n    — " + isTruncate(isCleanText(it.src), 60);
+    out += "\n";
+  }
+  out += "\n" + INFO_SHARE_APP + "\n" + INFO_SHARE_LINK;
+  return out;
+}
+
+function isRenderCurrent() {
+  var prev = el("isCurPreview");
+  var it = isCurrentVisibleItem();
+  if (!it) {
+    prev.textContent = "…تعذّر التقاط المقطع الحالي — الخانة فارغة أو ما زالت تحمّل بياناتها.";
+    return;
+  }
+  var src = it.src ? isCleanText(it.src) : "";
+  prev.textContent = (it.icon ? it.icon + " " : "") + isTruncate(isCleanText(it.text), 220) + (src ? "\n— " + isTruncate(src, 60) : "");
+}
+
+function isShareCurrent() {
+  var it = isCurrentVisibleItem();
+  if (!it) return;
+  isPrepareShare(isItemShareText(it));
+}
+
+function isPopulateCats() {
+  var order = getInfoCatOrder();
+  var html = "";
+  for (var i = 0; i < order.length; i++) {
+    var c = order[i];
+    if (ioCatCount(c) === 0) continue; // أقسام بلا محتوى لا تُعرض
+    html += '<option value="' + c + '">' + catLabelOf(c) + ' (' + ioCatCount(c) + ')</option>';
+  }
+  el("isPickCat").innerHTML = html;
+  el("isCatCat").innerHTML = html;
+  isRenderPickList();
+  isUpdateCatBtn();
+}
+
+function isRenderPickList() {
+  var wrap = el("isPickList");
+  var catId = el("isPickCat").value;
+  if (!catId) { wrap.innerHTML = '<div class="is-empty">لا توجد أقسام بعد</div>'; isPickCache = []; return; }
+  var items = [];
+  for (var i = 0; i < cachedInfoItems.length; i++) {
+    if (cachedInfoItems[i].cat === catId) items.push(cachedInfoItems[i]);
+  }
+  items = applyInfoOrder(items, catId);
+  isPickCache = items;
+  var html = "";
+  for (var j = 0; j < items.length; j++) {
+    var it = items[j];
+    var src = it.src ? isCleanText(it.src) : "";
+    html += '<div class="is-row" onclick="isSharePicked(' + j + ')">' +
+      (it.icon ? it.icon + " " : "") + escapeHtml(isTruncate(isCleanText(it.text), 160)) +
+      (src ? '<div class="is-row-src">— ' + escapeHtml(isTruncate(src, 60)) + '</div>' : '') +
+      '</div>';
+  }
+  wrap.innerHTML = html || '<div class="is-empty">لا توجد مقاطع في هذا القسم</div>';
+}
+
+function isSharePicked(j) {
+  var it = isPickCache[j];
+  if (!it) return;
+  isPrepareShare(isItemShareText(it));
+}
+
+function isUpdateCatBtn() {
+  var n = ioCatCount(el("isCatCat").value);
+  el("isCatBtn").textContent = "📤 مشاركة القسم كاملاً (" + n + " مقطعاً)";
+}
+
+function isShareWholeCat() {
+  isPrepareShare(isCatShareText(el("isCatCat").value));
+}
+
+// تجهيز النص وإظهار منطقة طرق المشاركة — النص قابل للتعديل قبل المشاركة
+function isPrepareShare(text) {
+  isPreparedText = String(text == null ? "" : text);
+  el("isShareTextArea").value = isPreparedText;
+  el("isShareArea").classList.add("show");
+  el("isCopyHint").style.display = "none";
+  el("isTgtNative").style.display = (navigator.share) ? "inline-block" : "none";
+  try { el("isShareArea").scrollIntoView(false); } catch (eSc) {}
+}
+
+function isSyncFromTextarea() { isPreparedText = el("isShareTextArea").value; }
+
+function isShareNative() {
+  if (!navigator.share) return;
+  try { navigator.share({ text: isPreparedText }).catch(function () {}); } catch (eSh) {}
+}
+
+// مشاركة عبر رابط مباشر — تُفتح بجسر الأندرويد في الـAPK أو تبويب جديد في المتصفح
+function isShareVia(where) {
+  var t = el("isShareTextArea").value || isPreparedText;
+  var url = "";
+  if (where === "whatsapp") {
+    url = "https://wa.me/?text=" + encodeURIComponent(t);
+  } else if (where === "telegram") {
+    url = "https://t.me/share/url?url=" + encodeURIComponent(INFO_SHARE_LINK) + "&text=" + encodeURIComponent(t);
+  } else if (where === "x") {
+    // حدود تويتر/X: قصّ النص مع الإبقاء على الرابط
+    var body = (t.length > 220) ? t.slice(0, 220).replace(/\s+\S*$/, "") + "…" : t;
+    url = "https://twitter.com/intent/tweet?text=" + encodeURIComponent(body + "\n" + INFO_SHARE_LINK);
+  } else if (where === "facebook") {
+    url = "https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(INFO_SHARE_LINK) +
+      "&quote=" + encodeURIComponent((t.length > 280) ? t.slice(0, 280) + "…" : t);
+  }
+  if (!url) return;
+  openLinkInNewTab(null, url);
+}
+
+function isShareCopy() {
+  var t = el("isShareTextArea").value || isPreparedText;
+  var done = function () { el("isCopyHint").style.display = "block"; };
+  // أندرويد (APK): جسر النسخ الأصلي
+  if (window.AndroidPrayer && typeof AndroidPrayer.copyText === "function") {
+    try { AndroidPrayer.copyText(t); done(); return; } catch (eA) {}
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(t).then(done, function () { hlCopyFallback(t, done); });
+  } else {
+    hlCopyFallback(t, done);
+  }
+}
 
 function displayCurrentInfo(force) {
   if (!onlineInfoEnabled) return;
@@ -13965,7 +14298,7 @@ var UPDATE_SOURCE_URLS = [
 ];
 var APP_VERSION_KEY = "pt-app-version";
 var APP_VERSION_CHECK_INTERVAL = 60 * 1000; // كل دقيقة (v20.2: تقليل الفاصل لتسريع التحديث)
-var CURRENT_APP_VERSION = "26.54"; // النسخة الحالية — تُقارن مع version.json على GitHub (v26.54: زرّا التحكم بخانة البيانات المتحركة بطلب المستخدم — 📐 زر ارتفاع الخانة بجانب صف الأزرار العلوي: ضغطة أولى تكبّر الخانة نحو الأسفل ×2 وضغطة ثانية ×3 وضغطة ثالثة تعيد الحجم الأصلي — وخط البطاقة يكبر مع كل مستوى (×1.4 ثم ×1.8) على الجوال والشاشات الكبيرة ووضع الشاشة الذكية معاً لتكون القراءة أسلس فعلاً — ⏩ زر سرعة مرور البيانات في الصف نفسه: دورة بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2 ثم تعود للبطيء — شارة صغيرة على كل زر تعرض المستوى الحالي وتشرح تلميح الزر التفاصيل — تغيير السرعة أو الحجم لا يقفز بالموضع: الحركة تُستأنف من الموضع البصري نفسه بأسلوب استعادة السحب (delay سالب يحفظ نسبة التقدم) — الاختياران يُحفظان محلياً ويعودان عند كل فتح — يعملان مع الإيقاف المؤقت وأثناء السحب دون تعارض) — (v26.53: وضع الصيام والثلث الأخير بطلب المستخدم — قسم جديد «🌙 إعدادات وضع الصيام» بمفتاح «تفعيل وضع الصيام» وأولوية واضحة: الاختيار اليدوي يُحفظ حتى بداية الشهر الهجري التالي ثم يعود للتلقائي (تفعيل تلقائي عند دخول رمضان وإيقاف عند خروجه افتراضياً) — أصوات الصيام الأربعة: «حان الآن موعد أذان المغرب» قبل الأذان بـ7 ثوانٍ، السحور بساعة ونصف وبساعة قبل الفجر (ملفات عربية جديدة في public)، و«اقترب أذان الفجر» ektarabalfajr.mp3 بتوقيته السابق 15/10/5 د — كلها ضمن وضع الصيام فقط — وإلغاء الصوت القديم hanawaktalsahoor.mp3 نهائياً — وتنبيه جديد مستقل «بدء الآن الثلث الأخير من الليل» يعمل طوال العام في قسم الأصوات الروتينية: المغرب + ثلثا مدة الليل من المواقيت الفعلية مع عبور منتصف الليل ومرة واحدة في الليلة) — (v26.52: ميزة «تنبيهات شهر رمضان» بطلب المستخدم — قبل أذان الفجر بـ60 دقيقة يطلق صوت «ها هو وقت السحور» hanawaktalsahoor.mp3 وقبل الفجر بـ15 و10 و5 دقائق يطلق صوت «اقترب أذان الفجر» ektarabalfajr.mp3 فور انتهاء التنبيه الأساسي مباشرة (تأخير 12 ثانية) — تعمل في رمضان فقط وتُدار من قسم جديد في الإعدادات «🌙 تنبيهات شهر رمضان» بمفتاحي تفعيل مستقلين محفوظين محلياً — وتعمل في الجدولة الأصلية للـAPK وفي نسخة الويب معاً) — (v26.51: إصلاحان بطلب المستخدم — «⏹ إيقاف الصوت» يبدأ الترجمة فوراً بدون ضغط «ترجمة» (كان onend يفحص trMicOn بعد تصفيره فلا يترجم عند الإيقاف اليدوي) — و«⇄ تبديل الاتجاه» لم يعد ينقل النص الإرشادي «ستظهر الترجمة هنا…» من خانة الناتج الفارغة إلى خانة الإدخال كنص فعلي) — (v26.50: ميزة «🖼️ صورة» — زر جديد بجوار «📷 تصوير» يختار صورة محفوظة على الجهاز (معرض/ملفات) ويقرأ نصها ويرجمه فوراً بنفس محرك التصوير) — (v26.49: إصلاح جذري لزر «🎤 صوت» الذي لم يعمل على الكومبيوتر والموبايل — حذف حاجز getUserMedia السابق لبدء التعرف + رسالة خاصة لمن يفتح التطبيق كملف محلي + فحص وجود مايك + رسائل إرشادية أدق + تنبيه واضح عند «نطق» بلا نص + تحديث رابط APK في بطاقة الإنقاذ) — (v26.48: ميزة «📄 مستند» — ترجمة ملف كامل TXT أو Word .docx أو PDF من داخل المترجم: استخراج النص ثم ترجمته جزءاً جزءاً مع عرض تدريجي ونسبة الإنجاز وحد 12 ميغابايت و60 صفحة) — (v26.47: إصلاح «📷 تصوير» الذي لم يُظهر ترجمة — مهلة مراقبة 120 ثانية + إظهار نسبة كل مرحلة من مراحل القراءة + خادم نسخ احتياطي عبر الإنترنت يعمل تلقائياً عند تعذّر المحرك المحلي أو قِدم المتصفح) — (v26.46: زر «📷 تصوير» يفتح كاميرا الجهاز مباشرة في تطبيق الأندرويد 26.46 + تصغير الصورة تلقائياً قبل التعرف لتوفير الذاكرة على الأجهزة الضعيفة + فحص قِدم المتصفح ورسائل إرشادية عند عدم فتح الكاميرا) — (v26.44: زرّا «ناطق» في المترجم صارا «نطق» بطلب المستخدم — توحيداً مع زر «نطق» في بطاقة القاموس) — (v26.43: القاموس العام يعمل في الاتجاه عربي→إنكليزي — سد فجوة الكلمات الشائعة +61,836 مدخلاً) — (v26.42: أزرار نطق/نسخ تحت خانة الترجمة الأولى + خانة ثانية للمعاني) — (v26.40: بطاقة النتيجة بلا أمثلة نهائياً — المعنى + الفونيتيكس + زر نطق الكلمة الإنجليزية + نسخ + بحث موسع + نوع الكلمة بالإنكليزية + نجوم تفضيل 1-5 لكل معنى تُحفظ دائماً وتتحكم بترتيب النتائج كخيارات مفضلة — وأزرار استبدال/تحقق وعدّل/تجاهل عند الاختلاف مع ترجمة جوجل بنفس النمط الجاري)
+var CURRENT_APP_VERSION = "26.55"; // النسخة الحالية — تُقارن مع version.json على GitHub (v26.55: ميزة «📤 مشاركة بيانات الخانة المتحركة» بطلب المستخدم — زر جديد في صف الأزرار العلوي بجوار 📐 و⏩ يفتح نافذة مشاركة بثلاثة تبويبات: «المقطع الحالي» (الظاهر أعلى الخانة الآن بنفس منطق مرساة القراءة) و«مقطع تختاره» (اختيار قسم ثم الضغط على أي مقطع من قائمته بنفس ترتيب الخانة) و«قسم كامل» (كل مقاطع القسم مرقّمة في رسالة واحدة) — نص المشاركة ينظّف من وسوم الصور/الفيديو المدمجة (تستبدل بإيموجي) وأكواد HTML وينتهي بتذييل التطبيق ورابط صفحة التحميل، وصندوق النص قابل للتعديل قبل المشاركة — طرق المشاركة: «📤 مشاركة» الأصلية عبر Web Share API (ورقة مشاركة الجهاز بكل تطبيقاتها) عند توفرها، وروابط مباشرة لواتساب وتلغرام وإكس وفيسبوك تُفتح بجسر الأندرويد AndroidPrayer.openExternalUrl في الـAPK أو تبويب جديد في المتصفح، ونسخ للحافظة عبر AndroidPrayer.copyText أو Clipboard API أو القص اليدوي — كل ذلك بأنماط داكنة مطابقة للوضع الليلي) — (v26.54: زرّا التحكم بخانة البيانات المتحركة بطلب المستخدم — 📐 زر ارتفاع الخانة بجانب صف الأزرار العلوي: ضغطة أولى تكبّر الخانة نحو الأسفل ×2 وضغطة ثانية ×3 وضغطة ثالثة تعيد الحجم الأصلي — وخط البطاقة يكبر مع كل مستوى (×1.4 ثم ×1.8) على الجوال والشاشات الكبيرة ووضع الشاشة الذكية معاً لتكون القراءة أسلس فعلاً — ⏩ زر سرعة مرور البيانات في الصف نفسه: دورة بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2 ثم تعود للبطيء — شارة صغيرة على كل زر تعرض المستوى الحالي وتشرح تلميح الزر التفاصيل — تغيير السرعة أو الحجم لا يقفز بالموضع: الحركة تُستأنف من الموضع البصري نفسه بأسلوب استعادة السحب (delay سالب يحفظ نسبة التقدم) — الاختياران يُحفظان محلياً ويعودان عند كل فتح — يعملان مع الإيقاف المؤقت وأثناء السحب دون تعارض) — (v26.53: وضع الصيام والثلث الأخير بطلب المستخدم — قسم جديد «🌙 إعدادات وضع الصيام» بمفتاح «تفعيل وضع الصيام» وأولوية واضحة: الاختيار اليدوي يُحفظ حتى بداية الشهر الهجري التالي ثم يعود للتلقائي (تفعيل تلقائي عند دخول رمضان وإيقاف عند خروجه افتراضياً) — أصوات الصيام الأربعة: «حان الآن موعد أذان المغرب» قبل الأذان بـ7 ثوانٍ، السحور بساعة ونصف وبساعة قبل الفجر (ملفات عربية جديدة في public)، و«اقترب أذان الفجر» ektarabalfajr.mp3 بتوقيته السابق 15/10/5 د — كلها ضمن وضع الصيام فقط — وإلغاء الصوت القديم hanawaktalsahoor.mp3 نهائياً — وتنبيه جديد مستقل «بدء الآن الثلث الأخير من الليل» يعمل طوال العام في قسم الأصوات الروتينية: المغرب + ثلثا مدة الليل من المواقيت الفعلية مع عبور منتصف الليل ومرة واحدة في الليلة) — (v26.52: ميزة «تنبيهات شهر رمضان» بطلب المستخدم — قبل أذان الفجر بـ60 دقيقة يطلق صوت «ها هو وقت السحور» hanawaktalsahoor.mp3 وقبل الفجر بـ15 و10 و5 دقائق يطلق صوت «اقترب أذان الفجر» ektarabalfajr.mp3 فور انتهاء التنبيه الأساسي مباشرة (تأخير 12 ثانية) — تعمل في رمضان فقط وتُدار من قسم جديد في الإعدادات «🌙 تنبيهات شهر رمضان» بمفتاحي تفعيل مستقلين محفوظين محلياً — وتعمل في الجدولة الأصلية للـAPK وفي نسخة الويب معاً) — (v26.51: إصلاحان بطلب المستخدم — «⏹ إيقاف الصوت» يبدأ الترجمة فوراً بدون ضغط «ترجمة» (كان onend يفحص trMicOn بعد تصفيره فلا يترجم عند الإيقاف اليدوي) — و«⇄ تبديل الاتجاه» لم يعد ينقل النص الإرشادي «ستظهر الترجمة هنا…» من خانة الناتج الفارغة إلى خانة الإدخال كنص فعلي) — (v26.50: ميزة «🖼️ صورة» — زر جديد بجوار «📷 تصوير» يختار صورة محفوظة على الجهاز (معرض/ملفات) ويقرأ نصها ويرجمه فوراً بنفس محرك التصوير) — (v26.49: إصلاح جذري لزر «🎤 صوت» الذي لم يعمل على الكومبيوتر والموبايل — حذف حاجز getUserMedia السابق لبدء التعرف + رسالة خاصة لمن يفتح التطبيق كملف محلي + فحص وجود مايك + رسائل إرشادية أدق + تنبيه واضح عند «نطق» بلا نص + تحديث رابط APK في بطاقة الإنقاذ) — (v26.48: ميزة «📄 مستند» — ترجمة ملف كامل TXT أو Word .docx أو PDF من داخل المترجم: استخراج النص ثم ترجمته جزءاً جزءاً مع عرض تدريجي ونسبة الإنجاز وحد 12 ميغابايت و60 صفحة) — (v26.47: إصلاح «📷 تصوير» الذي لم يُظهر ترجمة — مهلة مراقبة 120 ثانية + إظهار نسبة كل مرحلة من مراحل القراءة + خادم نسخ احتياطي عبر الإنترنت يعمل تلقائياً عند تعذّر المحرك المحلي أو قِدم المتصفح) — (v26.46: زر «📷 تصوير» يفتح كاميرا الجهاز مباشرة في تطبيق الأندرويد 26.46 + تصغير الصورة تلقائياً قبل التعرف لتوفير الذاكرة على الأجهزة الضعيفة + فحص قِدم المتصفح ورسائل إرشادية عند عدم فتح الكاميرا) — (v26.44: زرّا «ناطق» في المترجم صارا «نطق» بطلب المستخدم — توحيداً مع زر «نطق» في بطاقة القاموس) — (v26.43: القاموس العام يعمل في الاتجاه عربي→إنكليزي — سد فجوة الكلمات الشائعة +61,836 مدخلاً) — (v26.42: أزرار نطق/نسخ تحت خانة الترجمة الأولى + خانة ثانية للمعاني) — (v26.40: بطاقة النتيجة بلا أمثلة نهائياً — المعنى + الفونيتيكس + زر نطق الكلمة الإنجليزية + نسخ + بحث موسع + نوع الكلمة بالإنكليزية + نجوم تفضيل 1-5 لكل معنى تُحفظ دائماً وتتحكم بترتيب النتائج كخيارات مفضلة — وأزرار استبدال/تحقق وعدّل/تجاهل عند الاختلاف مع ترجمة جوجل بنفس النمط الجاري)
 /* v26.8: العنوان وشارة الرأس تُبنى دائماً من CURRENT_APP_VERSION — تطابق مضمون بين المعروض والنسخة الفعلية */
 try {
   document.title = "🕌 مواقيت الصلاة v" + CURRENT_APP_VERSION;
