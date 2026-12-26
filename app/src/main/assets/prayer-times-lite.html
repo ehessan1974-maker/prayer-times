@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>مواقيت الصلاة v26.8</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  font-family: Tahoma, Arial, sans-serif;
+  background: #f0fdf4;
+  color: #1f2937;
+  direction: rtl;
+  text-align: center;
+  padding: 8px;
+  max-width: 500px;
+  margin: 0 auto;
+}
+.header {
+  background: linear-gradient(135deg, #065f46, #059669);
+  color: white;
+  padding: 12px 16px;
+  border-radius: 14px;
+  margin-bottom: 10px;
+  box-shadow: 0 4px 12px rgba(5,150,105,0.3);
+}
+.header h1 { font-size: 20px; font-weight: 800; }
+.header .date { font-size: 12px; opacity: 0.9; margin-top: 4px; }
+.location { font-size: 13px; margin: 8px 0; color: #065f46; font-weight: 700; }
+.prayer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 10px 0;
+}
+.prayer-card {
+  background: white;
+  border: 2px solid #d1fae5;
+  border-radius: 12px;
+  padding: 12px 8px;
+  transition: all 0.3s;
+}
+.prayer-card.active {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border-color: #f59e0b;
+  box-shadow: 0 4px 12px rgba(245,158,11,0.3);
+}
+.prayer-name { font-size: 14px; font-weight: 700; color: #064e3b; margin-bottom: 4px; }
+.prayer-time { font-size: 18px; font-weight: 800; color: #059669; font-family: monospace; }
+.prayer-card.active .prayer-name { color: #b45309; }
+.prayer-card.active .prayer-time { color: #d97706; }
+.next-info {
+  background: white;
+  border-radius: 12px;
+  padding: 10px;
+  margin: 8px 0;
+  font-size: 13px;
+  border: 2px solid #d1fae5;
+}
+.next-info strong { color: #059669; }
+.info-section {
+  background: linear-gradient(135deg, #fefce8, #fffbeb);
+  border-top: 2px solid #fde68a;
+  border-bottom: 2px solid #fde68a;
+  padding: 10px;
+  margin: 10px 0;
+  border-radius: 12px;
+  min-height: 80px;
+}
+.info-card {
+  text-align: right;
+  padding: 8px 12px;
+  direction: rtl;
+}
+.info-text { font-size: 13px; color: #78350f; font-weight: 600; line-height: 1.8; }
+.info-source { font-size: 10px; color: #b45309; opacity: 0.7; margin-top: 4px; }
+.info-icon { font-size: 20px; margin-left: 6px; }
+/* v26.2: الصور داخل الرسائل — v26.4: مساحة محفوظة تمنع رجفة النص — v26.5: الفيديو */
+.info-text .msg-video, #infoText .msg-video {
+  max-width: 100%;
+  width: 320px;
+  max-height: 210px;
+  min-height: 56px;
+  border-radius: 10px;
+  display: inline-block;
+  margin: 4px 0;
+  background: #000;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+}
+/* v26.7: مشغل الريلز — فيديو الكونتنت بملء الشاشة: تشغيل تلقائي + تكرار + لمسة إيقاف/تشغيل + تمرير رأسي بين المقاطع */
+#reelsViewer{position:fixed;top:0;left:0;right:0;bottom:0;background:#000;display:none;z-index:100000;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;}
+#reelsViewer.show{display:block;}
+#reelsStage{position:absolute;top:0;left:0;right:0;bottom:0;}
+#reelsVid{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;background:#000;}
+#reelsVid.cover{object-fit:cover;}
+.reels-btn{position:absolute;top:14px;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:19px;line-height:42px;text-align:center;z-index:3;cursor:pointer;}
+#reelsClose{left:14px;}
+#reelsMute{right:14px;}
+#reelsCounter{position:absolute;top:26px;left:0;right:0;text-align:center;color:rgba(255,255,255,.85);font-size:12px;font-weight:700;z-index:2;pointer-events:none;direction:ltr;}
+#reelsSpin{position:absolute;top:50%;left:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:3px solid rgba(255,255,255,.25);border-top-color:#fff;z-index:2;pointer-events:none;display:none;-webkit-animation:reelsSpin .9s linear infinite;animation:reelsSpin .9s linear infinite;}
+@-webkit-keyframes reelsSpin{to{-webkit-transform:rotate(360deg);transform:rotate(360deg);}}
+@keyframes reelsSpin{to{-webkit-transform:rotate(360deg);transform:rotate(360deg);}}
+#reelsPause{position:absolute;top:50%;left:50%;-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);width:64px;height:64px;border-radius:50%;background:rgba(0,0,0,.45);z-index:2;pointer-events:none;opacity:0;-webkit-transition:opacity .25s;transition:opacity .25s;}
+#reelsPause span{position:absolute;top:15px;width:9px;height:34px;border-radius:2px;background:#fff;}
+#reelsPause .p1{left:20px;}
+#reelsPause .p2{right:20px;}
+#reelsPause.show{opacity:1;}
+#reelsCap{position:absolute;bottom:24px;left:12px;right:12px;color:#fff;font-size:13px;font-weight:600;line-height:1.7;text-align:right;direction:rtl;max-height:6.8em;overflow:hidden;z-index:2;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.9);}
+#reelsProg{position:absolute;bottom:0;left:0;right:0;height:3px;background:rgba(255,255,255,.22);z-index:3;}
+#reelsProgFill{height:100%;width:0;background:#fff;}
+#reelsFail{position:absolute;top:50%;left:50%;-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);color:#fff;font-size:13px;font-weight:700;text-align:center;z-index:4;display:none;background:rgba(127,127,127,.25);padding:10px 16px;border-radius:10px;max-width:80%;}
+/* v26.7: غلاف الفيديو المدمج + زر تشغيل — النقر يفتح مشغل الريلز بدل أزرار الفيديو الصغيرة */
+.vid-wrap{position:relative;display:inline-block;max-width:100%;cursor:pointer;margin:4px 0;}
+.vid-wrap .msg-video{display:block;margin:0;}
+.vid-play{position:absolute;top:50%;left:50%;-webkit-transform:translate(-50%,-50%);transform:translate(-50%,-50%);width:46px;height:46px;border-radius:50%;background:rgba(0,0,0,.45);z-index:1;pointer-events:none;}
+.vid-play:before{content:"";position:absolute;top:50%;left:50%;-webkit-transform:translate(-40%,-50%);transform:translate(-40%,-50%);border-left:16px solid #fff;border-top:10px solid transparent;border-bottom:10px solid transparent;}
+.vid-fail {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  min-width: 200px;
+  max-width: 100%;
+  border-radius: 10px;
+  background: rgba(127, 127, 127, .14);
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 8px 14px;
+}
+.info-text .msg-img, #infoText .msg-img {
+  max-width: 100%;
+  max-height: 180px;
+  min-height: 56px;
+  border-radius: 10px;
+  display: inline-block;
+  margin: 4px 0;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .18);
+  background: rgba(127, 127, 127, .14);
+}
+.msg-img.img-fail {
+  min-height: 56px;
+  max-height: 56px;
+  min-width: 160px;
+  cursor: pointer;
+  opacity: .85;
+}
+.update-toast {
+  position: fixed; bottom: 16px; left: 16px; right: 16px;
+  background: linear-gradient(135deg, #065f46, #10b981); color: white;
+  padding: 14px; border-radius: 14px; font-size: 14px; z-index: 9999;
+  display: none; text-align: center; cursor: pointer;
+  box-shadow: 0 8px 28px rgba(0,0,0,.35);
+}
+.error-msg { color: #dc2626; font-size: 12px; padding: 10px; }
+.loading { color: #6b7280; font-size: 12px; padding: 20px; }
+.footer { font-size: 10px; color: #9ca3af; margin-top: 10px; padding: 8px; }
+.dark-overlay { display: none; }
+.dark-mode body { background: #0d1512; color: #e8f5ee; }
+.dark-mode .header { background: linear-gradient(135deg, #064e3b, #065f46); }
+.dark-mode .prayer-card { background: #16241d; border-color: #2b4a3a; }
+.dark-mode .prayer-card.active { background: linear-gradient(135deg, #2c2009, #251c0c); border-color: #6b5416; }
+.dark-mode .prayer-name { color: #6ee7b7; }
+.dark-mode .prayer-time { color: #a7f3d0; }
+.dark-mode .next-info { background: #16241d; border-color: #2b4a3a; color: #e8f5ee; }
+.dark-mode .info-section { background: linear-gradient(135deg, #1a1a06, #1f1c09); border-color: #6b5416; }
+.dark-mode .info-text { color: #fde68a; }
+.dark-mode .info-source { color: #fbbf24; }
+.dark-mode .location { color: #6ee7b7; }
+.dark-mode .footer { color: #6b7280; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>🕌 مواقيت الصلاة <span id="hdrAppVer" style="font-size:9px;font-weight:700;opacity:.7;border:1px solid currentColor;border-radius:6px;padding:1px 5px;vertical-align:middle;white-space:nowrap;">v26.8</span></h1>
+  <div class="date" id="dateDisplay">--</div>
+</div>
+
+<div class="location" id="locationDisplay">📍 جارٍ تحديد الموقع...</div>
+
+<div class="next-info" id="nextInfo" style="display:none;">
+  الصلاة القادمة: <strong id="nextPrayerName">--</strong> • <strong id="nextPrayerTime">--</strong>
+</div>
+
+<div class="prayer-grid" id="prayerGrid">
+  <div class="prayer-card"><div class="prayer-name">🌅 الفجر</div><div class="prayer-time" id="Fajr">--:--</div></div>
+  <div class="prayer-card"><div class="prayer-name">☀️ الشروق</div><div class="prayer-time" id="Sunrise">--:--</div></div>
+  <div class="prayer-card"><div class="prayer-name">🕌 الظهر</div><div class="prayer-time" id="Dhuhr">--:--</div></div>
+  <div class="prayer-card"><div class="prayer-name">🕌 العصر</div><div class="prayer-time" id="Asr">--:--</div></div>
+  <div class="prayer-card"><div class="prayer-name">🕌 المغرب</div><div class="prayer-time" id="Maghrib">--:--</div></div>
+  <div class="prayer-card"><div class="prayer-name">🌙 العشاء</div><div class="prayer-time" id="Isha">--:--</div></div>
+</div>
+
+<div class="info-section">
+  <div class="info-card" id="infoCard">
+    <div class="info-text" id="infoText"><span class="info-icon">📖</span> جارٍ تحميل المحتوى...</div>
+    <div class="info-source" id="infoSource"></div>
+  </div>
+</div>
+
+<div class="footer">
+  مواقيت الصلاة v25.37 Lite — د. إحسان عبد المحسن العبد الله
+  <div style="margin-top:6px;"><button onclick="switchToFullVersion()" style="font-size:11px;padding:6px 14px;border-radius:10px;border:1px solid #93c5fd;background:#eff6ff;color:#1d4ed8;cursor:pointer;">⚡ التبديل إلى النسخة الكاملة</button></div>
+</div>
+
+<div class="update-toast" id="updateToast" onclick="applyUpdate()">
+  🔄 تحديث جديد متوفر — اضغط للتحديث
+</div>
+
+<script>
+// ========================================
+// prayer-times-lite.html — نسخة مبسطة للأجهزة القديمة (Android 4.2.2+)
+// ميزات: مواقيت الصلاة + أذكار + تحديث تلقائي
+// لا تشمل: بوصلة، خريطة، Service Worker، Leaflet
+// ========================================
+
+var PT_METHOD = 3; // رابطة العالم الإسلامي
+var PT_SCHOOL = 0; //_STANDARD
+var KAABA_LAT = 21.4224779, KAABA_LNG = 39.8251832;
+var latitude = null, longitude = null;
+var prayerData = null;
+var cachedInfoItems = [];
+var currentInfoIdx = 0;
+var CURRENT_APP_VERSION = "26.8"; /* v26.8: رقم الإصدار ظاهر في عنوان التطبيق وفي رأس الصفحة */
+/* v26.8: العنوان وشارة الرأس تُبنى دائماً من CURRENT_APP_VERSION */
+try {
+  document.title = "مواقيت الصلاة v" + CURRENT_APP_VERSION;
+  var _hdrVer = document.getElementById("hdrAppVer");
+  if (_hdrVer) _hdrVer.textContent = "v" + CURRENT_APP_VERSION;
+} catch(eVerTitle) {}
+// v26.3/26.4: تعويض فشل تحميل الصور تلقائياً — jsDelivr أولاً (شهادة GlobalSign تعمل على كل أندرويد حتى القديم)
+// ثم raw ثم Pages (شهادتهما Let's Encrypt تُرفض على أندرويد < 7.1.1)
+// + مُفرِب ذاكرة ‎?v= يكسر 404 المخزنة في ذاكرة جهاز المستخدم (jsDelivr يخزّنها حتى 7 أيام)
+var __IMG_HOSTS = [
+  "https://cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main/",
+  "https://raw.githubusercontent.com/ehessan1974-maker/prayer-times/main/",
+  "https://ehessan1974-maker.github.io/prayer-times/"
+];
+function __imgBust(u){
+  if (u && u.indexOf("?") === -1) return u + "?v=" + CURRENT_APP_VERSION;
+  return u;
+}
+function __imgFix(img) {
+  if (img && img.id === "reelsVid") return; /* v26.7: فيديو الريلز يدير مضيفاته بنفسه (__reelsHostRetry) */
+  var now = Date.now();
+  if (img._fixT && now - img._fixT < 80) return;
+  img._fixT = now;
+  var src = img.getAttribute("src") || "";
+  var q = "", base = src, qi = src.indexOf("?");
+  if (qi !== -1) { base = src.slice(0, qi); q = src.slice(qi); }
+  var m = base.match(/media\/[A-Za-z0-9._-]+$/);
+  if (!m) { img.onerror = null; return; }
+  var path = m[0];
+  /* v26.4 [إصلاح حلقة لا نهائية]: تسجيل المضيفات المُجرّبة فلا عودة إليها أبداً —
+     بدونه على الأجهزة القديمة: raw يفشل بشهادته فيرجع لـjsDelivr فيعيد 404 مخزنة فيرجع لraw… يرجف بلا نهاية */
+  if (!img._tried) img._tried = {};
+  for (var i = 0; i < __IMG_HOSTS.length; i++) {
+    if (base.indexOf(__IMG_HOSTS[i]) === 0) { img._tried[i] = true; break; }
+  }
+  var next = -1;
+  for (var j = 0; j < __IMG_HOSTS.length; j++) {
+    if (!img._tried[j]) { next = j; break; }
+  }
+  if (next === -1) {
+    img.onerror = null;
+    /* v26.5: للفيديو — مربع ثابت يُستبدل به الوسم، والنقر يعيد بناء وسم جديد نظيف */
+    if (img.tagName === "VIDEO") { __vidFailBox(img, path); return; }
+    img.classList.add("img-fail");
+    img.alt = "📷 صورة — اضغط لإعادة المحاولة";
+    img.onclick = function(ev){
+      try { if (ev && ev.stopPropagation) ev.stopPropagation(); } catch(e0){}
+      img._fixT = null;
+      img._tried = {};
+      img.classList.remove("img-fail");
+      img.alt = "صورة";
+      img.onerror = function(){ __imgFix(img); };
+      img.src = __IMG_HOSTS[0] + path + "?r=" + Date.now();
+    };
+    return;
+  }
+  img.onerror = function(){ __imgFix(img); };
+  img.src = __IMG_HOSTS[next] + path + q;
+}
+// v26.5: فشل الفيديو نهائياً — مربع ثابت بدل الوسم + نقرة تعيد بناء وسم جديد من الصفر
+function __vidFailBox(v, path) {
+  var box = document.createElement("div");
+  box.className = "vid-fail";
+  box.textContent = "🎬 فيديو — اضغط لإعادة المحاولة";
+  box.onclick = function(ev){
+    try { if (ev && ev.stopPropagation) ev.stopPropagation(); } catch(e0){}
+    /* v26.7: إعادة البناء بغلاف vid-wrap + النقر يفتح مشغل الريلز (تُستبدل الحاوية كلها إن وُجدت) */
+    var nv = document.createElement("video");
+    nv.className = "msg-video";
+    nv.setAttribute("playsinline", "");
+    nv.setAttribute("preload", "metadata");
+    nv.setAttribute("title", "اضغط للمشاهدة بملء الشاشة");
+    nv.setAttribute("onclick", "openReels(this.src)");
+    nv.onerror = function(){ __imgFix(nv); };
+    nv.src = __IMG_HOSTS[0] + path + "?r=" + Date.now();
+    var wrap = document.createElement("span");
+    wrap.className = "vid-wrap";
+    var pl = document.createElement("span");
+    pl.className = "vid-play";
+    wrap.appendChild(nv); wrap.appendChild(pl);
+    var repl = (box.parentNode && box.parentNode.className === "vid-wrap") ? box.parentNode : box;
+    if (repl.parentNode) repl.parentNode.replaceChild(wrap, repl);
+  };
+  if (v.parentNode) v.parentNode.replaceChild(box, v);
+}
+document.addEventListener("error", function(e){
+  var t = e.target;
+  if (t && (t.tagName === "IMG" || t.tagName === "VIDEO") && (t.getAttribute("src") || "").indexOf("/media/") !== -1) __imgFix(t);
+}, true);
+
+// ==================== v26.7: مشغل الريلز ====================
+// فيديو الكونتنت بملء الشاشة مثل مقاطع الريلز: تشغيل تلقائي مع الصوت، تكرار، لمسة = إيقاف/تشغيل،
+// تمرير رأسي بين مقاطع الكونتنت (سحب لأعلى = التالي، لأسفل = السابق، وفي أول مقطع = إغلاق).
+// ES5 بالكامل توافقاً مع الأجهزة القديمة + تجاوز المضيفات (__IMG_HOSTS) عند فشل التحميل.
+var __reelsList = [], __reelsIdx = 0, __reelsApi = null;
+function __reelsPath(u){ var m = String(u || "").split("?")[0].match(/media\/[A-Za-z0-9._-]+$/); return m ? m[0] : ""; }
+function __reelsClean(t){
+  return String(t || "")
+    .replace(/\[video:[^\]\s]+\]/g, " ").replace(/\[img:[^\]\s]+\]/g, " ")
+    .replace(/https?:\/\/[^\s<]+/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
+function __reelsCollect(){
+  var out = [], seen = {}, items = (typeof cachedInfoItems !== "undefined" && cachedInfoItems) ? cachedInfoItems : [];
+  for (var i = 0; i < items.length; i++) {
+    var raw = "";
+    try { raw = JSON.stringify(items[i]); } catch(e1) { continue; }
+    if (raw.indexOf("[video:") === -1) continue;
+    var cap = __reelsClean(items[i] && (items[i].text || items[i].title || ""));
+    var m = raw.match(/\[video:([^\]\s]+)\]/g) || [];
+    for (var j = 0; j < m.length; j++) {
+      var u = m[j].slice(7, -1);
+      var p = __reelsPath(u);
+      if (!p || seen[p]) continue;
+      seen[p] = 1;
+      out.push({ url: u, cap: cap });
+    }
+  }
+  return out;
+}
+function openReels(src){
+  __reelsList = __reelsCollect();
+  var p = __reelsPath(src), idx = -1;
+  for (var i = 0; i < __reelsList.length; i++) { if (__reelsPath(__reelsList[i].url) === p) { idx = i; break; } }
+  if (idx === -1) { __reelsList.unshift({ url: String(src || ""), cap: "" }); idx = 0; }
+  if (!__reelsApi) __reelsApi = __reelsBuild();
+  var A = __reelsApi;
+  __reelsResetVisual();
+  A.el.className = "show";
+  __reelsLoad(idx);
+}
+function __reelsBuild(){
+  var el = document.createElement("div");
+  el.id = "reelsViewer";
+  el.innerHTML =
+    '<div id="reelsStage"><video id="reelsVid" playsinline loop preload="auto"></video></div>' +
+    '<div id="reelsClose" class="reels-btn">✕</div>' +
+    '<div id="reelsMute" class="reels-btn">🔊</div>' +
+    '<div id="reelsCounter"></div>' +
+    '<div id="reelsSpin"></div>' +
+    '<div id="reelsPause"><span class="p1"></span><span class="p2"></span></div>' +
+    '<div id="reelsCap"></div>' +
+    '<div id="reelsFail">⚠️ تعذّر تشغيل الفيديو — تحقق من الاتصال</div>' +
+    '<div id="reelsProg"><div id="reelsProgFill"></div></div>';
+  document.body.appendChild(el);
+  var A = {
+    el: el,
+    stage: el.querySelector("#reelsStage"),
+    vid: el.querySelector("#reelsVid"),
+    closeEl: el.querySelector("#reelsClose"),
+    muteEl: el.querySelector("#reelsMute"),
+    cntEl: el.querySelector("#reelsCounter"),
+    spinEl: el.querySelector("#reelsSpin"),
+    pauseEl: el.querySelector("#reelsPause"),
+    capEl: el.querySelector("#reelsCap"),
+    failEl: el.querySelector("#reelsFail"),
+    fillEl: el.querySelector("#reelsProgFill"),
+    _pt: null, _swapping: false
+  };
+  A.closeEl.onclick = function(){ __reelsCloseAll(); };
+  A.muteEl.onclick = function(e){
+    try { if (e && e.stopPropagation) e.stopPropagation(); } catch(e0){}
+    A.vid.muted = !A.vid.muted;
+    A.muteEl.textContent = A.vid.muted ? "🔇" : "🔊";
+  };
+  A.vid.addEventListener("loadedmetadata", function(){
+    /* الفيديو العمودي يملأ الشاشة (cover)، والأفقي يُعرض كاملاً (contain) */
+    A.vid.className = (A.vid.videoHeight > A.vid.videoWidth) ? "cover" : "";
+  });
+  A.vid.addEventListener("timeupdate", function(){
+    if (!A.vid.duration) return;
+    A.fillEl.style.width = Math.min(100, (A.vid.currentTime / A.vid.duration) * 100) + "%";
+  });
+  A.vid.addEventListener("waiting", function(){ A.spinEl.style.display = "block"; });
+  A.vid.addEventListener("playing", function(){ A.spinEl.style.display = "none"; });
+  A.vid.addEventListener("canplay", function(){ A.spinEl.style.display = "none"; });
+  A.vid.addEventListener("error", function(){ __reelsHostRetry(); });
+  var g = { x: 0, y: 0, t: 0, axis: 0, moved: false, guard: 0 };
+  A.stage.addEventListener("touchstart", function(e){
+    if (!e.touches || e.touches.length !== 1) return;
+    g.x = e.touches[0].clientX; g.y = e.touches[0].clientY; g.t = Date.now();
+    g.axis = 0; g.moved = false;
+    A.stage.style.webkitTransition = "none"; A.stage.style.transition = "none";
+  }, false);
+  A.stage.addEventListener("touchmove", function(e){
+    if (A._swapping || !e.touches || e.touches.length !== 1) return;
+    var dx = e.touches[0].clientX - g.x, dy = e.touches[0].clientY - g.y;
+    if (!g.axis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) g.axis = (Math.abs(dy) >= Math.abs(dx)) ? 1 : 2;
+    if (g.axis !== 1) return;
+    if (e.preventDefault) e.preventDefault();
+    g.moved = true;
+    var atEdge = (dy > 0 && __reelsIdx === 0) || (dy < 0 && __reelsIdx >= __reelsList.length - 1);
+    var off = atEdge ? dy * 0.35 : dy;
+    A.stage.style.webkitTransform = "translate3d(0," + off + "px,0)";
+    A.stage.style.transform = "translate3d(0," + off + "px,0)";
+  }, false);
+  A.stage.addEventListener("touchend", function(e){
+    g.guard = Date.now(); /* كبت النقرة الاصطناعية بعد أي لمسة */
+    if (A._swapping) return;
+    var dt = Date.now() - g.t;
+    if (!g.moved && dt < 400) { __reelsToggle(); return; }
+    if (g.axis !== 1) return;
+    var t = (e.changedTouches && e.changedTouches[0]) || null;
+    var dy = t ? (t.clientY - g.y) : 0;
+    if (Math.abs(dy) > 60) {
+      if (dy < 0 && __reelsIdx < __reelsList.length - 1) __reelsSwap(1);
+      else if (dy > 0 && __reelsIdx > 0) __reelsSwap(-1);
+      else if (dy > 0) __reelsCloseAll();
+      else __reelsSnap();
+    } else __reelsSnap();
+  }, false);
+  A.stage.addEventListener("click", function(){
+    if (Date.now() - g.guard < 600) return;
+    __reelsToggle();
+  }, false);
+  A.stage.addEventListener("contextmenu", function(e){ try { e.preventDefault(); } catch(e0){} }, false);
+  document.addEventListener("keydown", function(e){
+    if (!__reelsApi || __reelsApi.el.className !== "show") return;
+    if (e.key === "Escape") __reelsCloseAll();
+    else if (e.key === "ArrowUp") __reelsSwap(1);
+    else if (e.key === "ArrowDown") __reelsSwap(-1);
+    else if (e.key === " " || e.key === "Spacebar") { try { e.preventDefault(); } catch(e0){} __reelsToggle(); }
+  }, false);
+  return A;
+}
+function __reelsToggle(){
+  var A = __reelsApi; if (!A) return;
+  if (A.vid.paused) {
+    try { var pr = A.vid.play(); if (pr && pr.then) pr.then(function(){}, function(){}); } catch(e0){}
+    A.pauseEl.className = "";
+  } else {
+    A.vid.pause();
+    A.pauseEl.className = "show";
+  }
+}
+function __reelsSnap(){
+  var A = __reelsApi; if (!A) return;
+  A.stage.style.webkitTransition = "-webkit-transform .22s ease-out, transform .22s ease-out, opacity .22s";
+  A.stage.style.transition = "transform .22s ease-out, opacity .22s";
+  A.stage.style.webkitTransform = "translate3d(0,0,0)";
+  A.stage.style.transform = "translate3d(0,0,0)";
+  A.stage.style.opacity = "1";
+}
+function __reelsSwap(dir){
+  var A = __reelsApi; if (!A || A._swapping) return;
+  var n = __reelsIdx + dir;
+  if (n < 0 || n >= __reelsList.length) { __reelsSnap(); return; }
+  A._swapping = true;
+  var h = window.innerHeight || 640;
+  try { A.vid.pause(); } catch(e0){}
+  A.stage.style.webkitTransition = "-webkit-transform .2s ease-in, transform .2s ease-in, opacity .2s";
+  A.stage.style.transition = "transform .2s ease-in, opacity .2s";
+  A.stage.style.webkitTransform = "translate3d(0," + (-dir * h) + "px,0)";
+  A.stage.style.transform = "translate3d(0," + (-dir * h) + "px,0)";
+  A.stage.style.opacity = "0";
+  setTimeout(function(){
+    A.stage.style.webkitTransition = "none"; A.stage.style.transition = "none";
+    A.stage.style.webkitTransform = "translate3d(0," + (dir * h) + "px,0)";
+    A.stage.style.transform = "translate3d(0," + (dir * h) + "px,0)";
+    A.stage.style.opacity = "0";
+    void A.stage.offsetWidth;
+    __reelsLoad(n);
+    A.stage.style.webkitTransition = "-webkit-transform .2s ease-out, transform .2s ease-out, opacity .2s";
+    A.stage.style.transition = "transform .2s ease-out, opacity .2s";
+    A.stage.style.webkitTransform = "translate3d(0,0,0)";
+    A.stage.style.transform = "translate3d(0,0,0)";
+    A.stage.style.opacity = "1";
+    A._swapping = false;
+  }, 210);
+}
+function __reelsLoad(i){
+  var A = __reelsApi; if (!A) return;
+  var it = __reelsList[i];
+  if (!it) { __reelsCloseAll(); return; }
+  __reelsIdx = i;
+  A.capEl.textContent = it.cap || "";
+  A.cntEl.textContent = (__reelsList.length > 1) ? (i + 1) + " / " + __reelsList.length : "";
+  A.fillEl.style.width = "0%";
+  A.failEl.style.display = "none";
+  A.spinEl.style.display = "block";
+  A.vid._hostIdx = 0;
+  A.vid.src = it.url;
+  try { A.vid.load(); } catch(e0){}
+  try { var pr = A.vid.play(); if (pr && pr.then) pr.then(function(){}, function(){}); } catch(e1){}
+}
+function __reelsHostRetry(){
+  var A = __reelsApi;
+  if (!A || A.el.className !== "show") return; /* مغلق أو غير مهيأ */
+  var it = __reelsList[__reelsIdx]; if (!it) return;
+  var p = __reelsPath(it.url);
+  if (!A.vid._hostIdx) A.vid._hostIdx = 0;
+  A.vid._hostIdx++;
+  if (p && A.vid._hostIdx < __IMG_HOSTS.length) {
+    A.vid.src = __IMG_HOSTS[A.vid._hostIdx] + p + "?r=" + Date.now();
+    try { A.vid.load(); } catch(e0){}
+    try { var pr = A.vid.play(); if (pr && pr.then) pr.then(function(){}, function(){}); } catch(e1){}
+  } else {
+    A.spinEl.style.display = "none";
+    A.failEl.style.display = "block";
+  }
+}
+function __reelsResetVisual(){
+  var A = __reelsApi; if (!A) return;
+  try { A.vid.pause(); } catch(e0){}
+  A.stage.style.webkitTransition = "none"; A.stage.style.transition = "none";
+  A.stage.style.webkitTransform = "translate3d(0,0,0)";
+  A.stage.style.transform = "translate3d(0,0,0)";
+  A.stage.style.opacity = "1";
+  A.pauseEl.className = "";
+  A.spinEl.style.display = "none";
+  A.failEl.style.display = "none";
+  A.vid.muted = false;
+  A.muteEl.textContent = "🔊";
+}
+function __reelsCloseAll(){
+  if (!__reelsApi) return;
+  __reelsResetVisual();
+  __reelsApi.el.className = "";
+}
+// v25.43: مصادر متعددة — إذا فشل jsDelivr نجرّب GitHub Pages ثم raw مباشرة
+var UPDATE_SOURCE_URLS = [
+  "https://cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main/version.json",
+  "https://ehessan1974-maker.github.io/prayer-times/version.json",
+  "https://raw.githubusercontent.com/ehessan1974-maker/prayer-times/main/version.json"
+];
+var CONTENT_URL = "https://cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main/content.json";
+
+var PRAYER_NAMES = { Fajr:"الفجر", Sunrise:"الشروق", Dhuhr:"الظهر", Asr:"العصر", Maghrib:"المغرب", Isha:"العشاء" };
+var PRAYER_ORDER = ["Fajr","Sunrise","Dhuhr","Asr","Maghrib","Isha"];
+var HIJRI_MONTHS = ["محرم","صفر","ربيع الأول","ربيع الثاني","جمادى الأولى","جمادى الثانية","رجب","شعبان","رمضان","شوال","ذو القعدة","ذو الحجة"];
+var DAY_NAMES = ["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
+
+function el(id) { return document.getElementById(id); }
+function pad(n) { return n < 10 ? "0" + n : "" + n; }
+
+// ===== الموقع =====
+// v25.45: عرض فوري بآخر إحداثيات معروفة + مراقب تعليق — بعض أجهزة أندرويد
+// لا تعيد getCurrentPosition أي رد إطلاقاً فتبقى الشاشة فارغة حتى التحديث اليدوي
+function requestLocation() {
+  try {
+    var ll = localStorage.getItem("last-lat"), lm = localStorage.getItem("last-lng");
+    if (ll && lm) {
+      var flt = parseFloat(ll), fln = parseFloat(lm);
+      if (!isNaN(flt) && !isNaN(fln)) { latitude = flt; longitude = fln; fetchPrayerTimes(); }
+    }
+  } catch(e) {}
+  var settled = false;
+  var locWatchdog = setTimeout(function() {
+    if (settled) return; settled = true;
+    onLocationError({ message: "تعليق تحديد الموقع" });
+  }, 15000);
+  if (navigator.geolocation) {
+    try {
+      navigator.geolocation.getCurrentPosition(function(pos) {
+        if (settled) return; settled = true; clearTimeout(locWatchdog);
+        onLocationSuccess(pos);
+      }, function(err) {
+        if (settled) return; settled = true; clearTimeout(locWatchdog);
+        onLocationError(err);
+      }, {
+        enableHighAccuracy: true, timeout: 15000, maximumAge: 60000
+      });
+    } catch(e) { if (!settled) { settled = true; clearTimeout(locWatchdog); onLocationError(e); } }
+  } else {
+    if (!settled) { settled = true; clearTimeout(locWatchdog); onLocationError({ message: "لا يدعم الموقع" }); }
+  }
+}
+
+function onLocationSuccess(pos) {
+  latitude = pos.coords.latitude;
+  longitude = pos.coords.longitude;
+  try {
+    // v25.45: احفظ آخر إحداثيات ناجحة للاقلاع السريع في المرة القادمة
+    localStorage.setItem("last-lat", latitude.toString());
+    localStorage.setItem("last-lng", longitude.toString());
+  } catch(e) {}
+  el("locationDisplay").textContent = "📍 " + latitude.toFixed(4) + "°, " + longitude.toFixed(4) + "°";
+  fetchPrayerTimes();
+}
+
+function onLocationError(err) {
+  // fallback: آخر موقع معروف ثم دمشق
+  try {
+    var ll = localStorage.getItem("last-lat"), lm = localStorage.getItem("last-lng");
+    if (ll && lm) {
+      var flt = parseFloat(ll), fln = parseFloat(lm);
+      if (!isNaN(flt) && !isNaN(fln)) { latitude = flt; longitude = fln; el("locationDisplay").textContent = "📍 آخر موقع معروف"; fetchPrayerTimes(); return; }
+    }
+  } catch(e) {}
+  latitude = 33.5138;
+  longitude = 36.2765;
+  el("locationDisplay").textContent = "📍 دمشق (افتراضي)";
+  fetchPrayerTimes();
+}
+
+// ===== مواقيت الصلاة =====
+function fetchPrayerTimes() {
+  var dd = new Date();
+  var ddStr = pad(dd.getDate()) + "-" + pad(dd.getMonth()+1) + "-" + dd.getFullYear();
+  var url = "https://api.aladhan.com/v1/timings/" + ddStr + "?latitude=" + latitude + "&longitude=" + longitude + "&method=" + PT_METHOD + "&school=" + PT_SCHOOL;
+
+  // على أندرويد: استخدم NativeBridge (مع Tls12Helper)
+  if (window.AndroidPrayer && AndroidPrayer.fetchUrl) {
+    try {
+      AndroidPrayer.fetchUrl(url, "_prayerTimesCallback");
+      return;
+    } catch(e) {}
+  }
+  // fallback: XHR
+  fetchPrayerViaXHR(url);
+}
+
+function fetchPrayerViaXHR(url) {
+  try {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", url, true);
+    xhr.timeout = 15000;
+    xhr.onreadystatechange = function() {
+      if (xhr.readyState !== 4) return;
+      if (xhr.status === 200) {
+        _processPrayerTimes(xhr.responseText);
+      } else {
+        el("locationDisplay").textContent = "⚠️ تعذر جلب المواقيت — أعد المحاولة";
+      }
+    };
+    xhr.send();
+  } catch(e) {
+    el("locationDisplay").textContent = "⚠️ خطأ في الاتصال";
+  }
+}
+
+function _prayerTimesCallback(data) {
+  if (!data && window.AndroidPrayer && AndroidPrayer.getFetchResult) {
+    try { data = AndroidPrayer.getFetchResult(); } catch(e) {}
+  }
+  if (data && data.length > 0) {
+    _processPrayerTimes(data);
+  } else {
+    el("locationDisplay").textContent = "⚠️ تعذر جلب المواقيت";
+  }
+}
+
+function _processPrayerTimes(text) {
+  try {
+    var j = (typeof text === "string") ? JSON.parse(text) : text;
+    prayerData = j.data;
+    renderPrayerTimes();
+    renderDate();
+    updateNextPrayer();
+  } catch(e) {
+    el("locationDisplay").textContent = "⚠️ تعذر تحليل المواقيت";
+  }
+}
+
+function renderPrayerTimes() {
+  if (!prayerData || !prayerData.timings) return;
+  var t = prayerData.timings;
+  for (var i = 0; i < PRAYER_ORDER.length; i++) {
+    var k = PRAYER_ORDER[i];
+    var time = t[k] || "--:--";
+    // إزالة التوقيت (GMT+3)
+    time = time.split(" ")[0];
+    el(k).textContent = time;
+  }
+}
+
+function renderDate() {
+  if (!prayerData || !prayerData.date) return;
+  var hd = prayerData.date.hijri;
+  var gd = prayerData.date.gregorian;
+  var today = new Date();
+  var dayName = DAY_NAMES[today.getDay()];
+  var hDay = parseInt(hd.day), hMonth = parseInt(hd.month.number) - 1, hYear = parseInt(hd.year);
+  el("dateDisplay").textContent = dayName + " " + hDay + " " + HIJRI_MONTHS[hMonth] + " " + hYear + "هـ";
+}
+
+function updateNextPrayer() {
+  if (!prayerData || !prayerData.timings) return;
+  var now = new Date();
+  var nowMinutes = now.getHours() * 60 + now.getMinutes();
+  var t = prayerData.timings;
+
+  for (var i = 0; i < PRAYER_ORDER.length; i++) {
+    var k = PRAYER_ORDER[i];
+    if (k === "Sunrise") continue;
+    var time = (t[k] || "").split(" ")[0];
+    var parts = time.split(":");
+    if (parts.length < 2) continue;
+    var pMin = parseInt(parts[0]) * 60 + parseInt(parts[1]);
+    if (pMin > nowMinutes) {
+      el("nextPrayerName").textContent = PRAYER_NAMES[k];
+      el("nextPrayerTime").textContent = time;
+      el("nextInfo").style.display = "block";
+
+      // تمييز الصلاة الحالية
+      var cards = document.querySelectorAll(".prayer-card");
+      for (var c = 0; c < cards.length; c++) cards[c].classList.remove("active");
+      // الصلاة السابقة هي "الحالية"
+      if (i > 0) {
+        var prevKey = PRAYER_ORDER[i - 1];
+        var prevCard = el(prevKey);
+        if (prevCard && prevCard.parentElement) prevCard.parentElement.classList.add("active");
+      }
+      return;
+    }
+  }
+  // إذا انتهت كل الصلوات، التالي هو الفجر غداً
+  el("nextPrayerName").textContent = "الفجر (غداً)";
+  el("nextPrayerTime").textContent = (t["Fajr"] || "--:--").split(" ")[0];
+  el("nextInfo").style.display = "block";
+}
+
+// ===== الأذكار والمحتوى =====
+function fetchContent() {
+  if (window.AndroidPrayer && AndroidPrayer.fetchUrl) {
+    try {
+      AndroidPrayer.fetchUrl(CONTENT_URL, "_contentCallback");
+      return;
+    } catch(e) {}
+  }
+  // fallback XHR
+  try {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", CONTENT_URL, true);
+    xhr.timeout = 15000;
+    xhr.onreadystatechange = function() {
+      if (xhr.readyState !== 4) return;
+      if (xhr.status === 200) {
+        _processContent(xhr.responseText);
+      }
+    };
+    xhr.send();
+  } catch(e) {}
+}
+
+function _contentCallback(data) {
+  if (!data && window.AndroidPrayer && AndroidPrayer.getFetchResult) {
+    try { data = AndroidPrayer.getFetchResult(); } catch(e) {}
+  }
+  if (data && data.length > 0) {
+    _processContent(data);
+  }
+}
+
+function _processContent(text) {
+  try {
+    var items = (typeof text === "string") ? JSON.parse(text) : text;
+    if (items && items.length > 0) {
+      cachedInfoItems = items;
+      currentInfoIdx = 0;
+      displayInfo();
+      // تدوير المحتوى كل 10 ثوان
+      setInterval(function() {
+        currentInfoIdx = (currentInfoIdx + 1) % cachedInfoItems.length;
+        displayInfo();
+      }, 10000);
+    }
+  } catch(e) {}
+}
+
+function displayInfo() {
+  if (!cachedInfoItems || cachedInfoItems.length === 0) return;
+  var item = cachedInfoItems[currentInfoIdx];
+  var icon = item.icon || "📖";
+  var text = item.text || "";
+  // إذا كان text مصفوفة، ادمجها
+  if (typeof text === "object" && text.join) text = text.join("\n");
+  var src = item.src || "";
+  var htmlText = escapeHtml(text).replace(/\n/g, "<br>");
+  // v26.2: عرض الصور المدمجة [img:URL]
+  htmlText = htmlText.replace(/\[img:(https?:\/\/[^\s\]]+)\]/g, function(m0, u){ return '<img class="msg-img" src="' + __imgBust(u) + '" loading="lazy" alt="صورة" onerror="__imgFix(this)">'; });
+  // v26.5: عرض الفيديو المدمج [video:URL] — v26.7: النقر يفتح مشغل الريلز بملء الشاشة (تشغيل تلقائي)
+  htmlText = htmlText.replace(/\[video:(https?:\/\/[^\s\]]+)\]/g, function(m0, u){ return '<span class="vid-wrap"><video class="msg-video" src="' + __imgBust(u) + '" playsinline preload="metadata" title="اضغط للمشاهدة بملء الشاشة" onerror="__imgFix(this)" onclick="openReels(this.src)"></video><span class="vid-play"></span></span>'; });
+  el("infoText").innerHTML = '<span class="info-icon">' + icon + '</span> ' + htmlText;
+  if (src) el("infoSource").textContent = src;
+  else el("infoSource").textContent = "";
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+// ===== التحديث التلقائي (v25.43: سلسلة مصادر بديلة بدل مصدر واحد صامت) =====
+var _liteUpdateIdx = 0;   // المصدر الذي نجح آخر مرة
+var _liteUpdateTried = 0; // كم مصدراً جُرّب
+var _liteUpdateCur = 0;   // المصدر الجاري
+
+function checkAppUpdate() {
+  _liteUpdateTried = 0;
+  _liteUpdateCur = _liteUpdateIdx;
+  _liteDoCheck();
+}
+
+function _liteDoCheck() {
+  var url = UPDATE_SOURCE_URLS[_liteUpdateCur] + "?t=" + Date.now();
+  try {
+    if (window.AndroidPrayer && AndroidPrayer.fetchUrl) {
+      AndroidPrayer.fetchUrl(url, "_versionCallback");
+    }
+  } catch(e) {}
+}
+
+function _versionCallback(data) {
+  if ((!data || data === "") && window.AndroidPrayer && AndroidPrayer.getFetchResult) {
+    try { data = AndroidPrayer.getFetchResult(); } catch(e) {}
+  }
+  var info = null;
+  try {
+    info = (typeof data === "string") ? JSON.parse(data) : data;
+    if (!info || !info.appVersion) info = null;
+  } catch(e) { info = null; }
+  if (!info) {
+    // هذا المصدر فشل — جرّب التالي
+    _liteUpdateTried++;
+    if (_liteUpdateTried < UPDATE_SOURCE_URLS.length) {
+      _liteUpdateCur = (_liteUpdateCur + 1) % UPDATE_SOURCE_URLS.length;
+      _liteDoCheck();
+    }
+    return;
+  }
+  _liteUpdateIdx = _liteUpdateCur;
+  if (String(info.appVersion) !== CURRENT_APP_VERSION) {
+    el("updateToast").style.display = "block";
+  }
+}
+
+function applyUpdate() {
+  el("updateToast").style.display = "none";
+  if (window.AndroidPrayer && typeof AndroidPrayer.downloadAppUpdate === "function") {
+    try {
+      AndroidPrayer.downloadAppUpdate(function(success) {
+        if (window.AndroidPrayer && typeof AndroidPrayer.reloadUpdatedHtml === "function") {
+          try { AndroidPrayer.reloadUpdatedHtml(); return; } catch(e) {}
+        }
+        // fallback: أعد التحميل
+        window.location.reload();
+      });
+      return;
+    } catch(e) {}
+  }
+  window.location.reload();
+}
+
+// ===== الوضع الليلي =====
+function toggleTheme() {
+  try {
+    var isDark = document.body.className.indexOf("dark-mode") !== -1;
+    if (isDark) {
+      document.body.className = document.body.className.replace(/\s*dark-mode/g, "");
+    } else {
+      document.body.className += " dark-mode";
+    }
+  } catch(e) {}
+}
+
+// ===== v25.37: العودة إلى النسخة الكاملة =====
+// أندرويد: عبر NativeBridge.switchToFull (يحفظ التفضيل ويعيد التحميل)
+// الويب: تحويل مباشر إلى prayer-times.html
+function switchToFullVersion() {
+  if (window.AndroidPrayer && typeof AndroidPrayer.switchToFull === "function") {
+    if (!confirm("العودة إلى النسخة الكاملة؟\n\nتشمل كل المزايا: بوصلة القبلة، الخريطة، الشاشة الذكية والمزيد.")) return;
+    try { AndroidPrayer.switchToFull(); return; } catch(e) {}
+  }
+  try { window.location.href = "prayer-times.html"; } catch(e) {}
+}
+
+// ===== التهيئة =====
+function init() {
+  requestLocation();
+  fetchContent();
+  // فحص التحديث بعد 5 ثوان
+  setTimeout(checkAppUpdate, 5000);
+  // فحص دوري كل دقيقتين
+  setInterval(checkAppUpdate, 120000);
+  // تحديث الصلاة القادمة كل دقيقة
+  setInterval(updateNextPrayer, 60000);
+}
+
+// تشغيل
+init();
+</script>
+</body>
+</html>

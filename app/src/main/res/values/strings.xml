@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">مواقيت الصلاة</string>
+    <string name="keepalive_notif">مواقيت الصلاة — المنبّهات نشطة في الخلفية</string>
+    <string name="stop_button">إيقاف الصوت</string>
+</resources>
