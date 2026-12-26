@@ -4654,7 +4654,8 @@ function applyFetchedContent(items) {
     }
   }
   cachedInfoItems = visibleItems;
-  currentInfoIdx = 0;
+  // v26.56: لا تُعد currentInfoIdx إلى الصفر عند كل تحديث دوري للمحتوى.
+  // إعادة المؤشر هنا كانت تُربك موضع القراءة أثناء تحديث البيانات كل 30 ثانية.
   try { renderInfoCatBar(); } catch (eRB) {} // v26.28: الشريط يلتقط الخانات المخصصة الجديدة فور وصول المحتوى
   // اكتشاف الرسائل الجديدة/المعدلة القادمة من GitHub + تهيئة أول تشغيل
   try {
@@ -5814,6 +5815,36 @@ function displayCurrentInfo(force) {
     track.innerHTML = '<div style="text-align:center;padding:30px 10px;color:#6b7280;font-size:11px;">⏳ جاري تحميل هذا القسم...</div>';
     return;
   }
+  // v26.56: كوّن بصمة للمحتوى الفعلي. التحديث الشبكي الدوري يعيد البيانات
+  // كل 30 ثانية حتى إن لم تتغير؛ لا تعِد بناء DOM/الأنيميشن إذا كانت البيانات نفسها.
+  var renderKey = JSON.stringify(filtered.map(function(it) {
+    return [String(it.cat || ""), String(it.text || ""), String(it.icon || ""),
+            String(it.src || ""), String(it.ts || "")];
+  }));
+  if (track._infoRenderKey === renderKey && track.querySelector(".info-track-card")) {
+    var sameHint = el("infoPauseHint");
+    if (sameHint) sameHint.textContent = infoScrollPaused ? "اضغط لاستئناف الحركة" : "اضغط للإيقاف المؤقت";
+    return;
+  }
+
+  // عند وصول محتوى جديد فعلاً، احتفظ بنسبة الموضع الحالي قبل استبدال البطاقات.
+  var savedProgress = 0;
+  try {
+    var oldOneCopy = track.scrollHeight / 2;
+    var tr = getComputedStyle(track).transform || getComputedStyle(track).webkitTransform || "";
+    var oldY = 0;
+    if (tr && tr !== "none") {
+      if (tr.indexOf("matrix3d(") === 0) {
+        var m3 = tr.slice(9, -1).split(",");
+        oldY = parseFloat(m3[13]) || 0;
+      } else if (tr.indexOf("matrix(") === 0) {
+        var m2 = tr.slice(7, -1).split(",");
+        oldY = parseFloat(m2[5]) || 0;
+      }
+    }
+    if (oldOneCopy > 10) savedProgress = ((-oldY / oldOneCopy) % 1 + 1) % 1;
+  } catch (ePos) {}
+
   var html = "";
   for (var copy = 0; copy < 2; copy++) {
     for (var i = 0; i < filtered.length; i++) {
@@ -5832,7 +5863,19 @@ function displayCurrentInfo(force) {
     }
   }
   track.innerHTML = html;
+  track._infoRenderKey = renderKey;
   applyConstantScrollSpeed(track);
+  // أعد تشغيل الحركة من النسبة السابقة بدلاً من البداية إذا تغير المحتوى أثناء القراءة.
+  var newOneCopy = track.scrollHeight / 2;
+  if (newOneCopy > 10 && savedProgress > 0.001) {
+    var newDuration = parseFloat(track.style.animationDuration) || Math.max(6, Math.round(newOneCopy / SCROLL_SPEED_PX_PER_SEC));
+    var resumeDelay = (-savedProgress * newDuration) + "s";
+    track.style.webkitAnimationDelay = resumeDelay;
+    track.style.animationDelay = resumeDelay;
+  } else if (savedProgress <= 0.001) {
+    track.style.webkitAnimationDelay = "0s";
+    track.style.animationDelay = "0s";
+  }
   initDragScroll();
   var hint = el("infoPauseHint");
   if (hint) {
