@@ -1,9 +1,9 @@
 {
- "appVersion": "26.55",
+ "appVersion": "26.56",
  "htmlUrl": "https://raw.githubusercontent.com/ehessan1974-maker/prayer-times/main/prayer-times.html",
- "apkUrl": "https://github.com/ehessan1974-maker/prayer-times/releases/download/v26.55/prayer-times-v26.55.apk",
- "apkSizeMB": "3.56",
- "releasedAt": "2026-12-25",
+ "apkUrl": "https://github.com/ehessan1974-maker/prayer-times/releases/download/v26.56/prayer-times-v26.56.apk",
+ "apkSizeMB": "3.98",
+ "releasedAt": "2026-12-26",
  "changelog": [
   "📤 ميزة جديدة بطلب المستخدم: مشاركة بيانات الخانة المتحركة مع أي وسيلة تواصل — زر «📤» جديد في صف الأزرار العلوي بجوار 📐 و⏩",
   "📌 ثلاثة خيارات للمشاركة: «المقطع الحالي» الظاهر أعلى الخانة الآن، أو «مقطع تختاره» من قسم تختاره بنفس ترتيب الخانة، أو «قسم كامل» بكل مقاطعه مرقّمة في رسالة واحدة",
@@ -12,5 +12,5 @@
   "🌙 كل أزرار النافذة وأنماطها متوافقة مع الوضع الليلي/النهاري، وتعمل في نسخة الويب وتطبيق الأندرويد معاً",
   "⚙️ ملاحظة: إصدار APK جديد قيد الإعداد — رابط تحميل الأندرويد يشير مؤقتاً لإصدار v26.52 حتى نشر الإصدار الجديد"
  ],
- "version": "26.55"
+ "version": "26.56"
 }
