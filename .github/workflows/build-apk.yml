@@ -28,11 +28,10 @@ jobs:
 
       - name: إعداد أدوات أندرويد
         uses: android-actions/setup-android@v4
-        with:
-          packages: |
-            platform-tools
-            platforms;android-34
-            build-tools;34.0.0
+
+      - name: تثبيت حزم Android SDK
+        run: |
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: إعداد Gradle
         uses: gradle/actions/setup-gradle@v3
