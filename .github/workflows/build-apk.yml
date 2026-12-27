@@ -1,10 +1,6 @@
 name: بناء APK
 
-# يبني APK موقّعاً تلقائياً عند كل دفع، ويرفعه إلى Releases بالوسم v<الإصدار>
-# المفتاح الافتراضي موجود في app/prayertimes-release.keystore داخل المشروع.
-# لاستخدام مفتاحك الأصلي: أضف سراً باسم KEYSTORE_B64 (محتوى الملف مشفّراً base64)
-# وسيعاد كتابة الملف منه قبل البناء.
-
+# بناء APK من هذا المستودع نفسه. ملف prayer-times.html هو مصدر واجهة الويب وAndroid.
 on:
   push:
     branches: [main]
@@ -13,48 +9,102 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: تنزيل المستودع
+        uses: actions/checkout@v4
 
       - name: إعداد JDK 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: إعداد أدوات أندرويد
         uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools
+          packages: |
+            platform-tools
+            platforms;android-34
+            build-tools;34.0.0
 
       - name: إعداد Gradle
         uses: gradle/actions/setup-gradle@v3
 
-      - name: فك مفتاح التوقيع (إن وُجد سر)
+      - name: مزامنة واجهة Android والتحقق من رقم الإصدار
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP_VERSION=$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle | head -1)
+          HTML_VERSION=$(grep -oP 'var CURRENT_APP_VERSION\s*=\s*"\K[0-9.]+' prayer-times.html | head -1)
+          if [ -z "$APP_VERSION" ] || [ -z "$HTML_VERSION" ]; then
+            echo "::error::تعذر قراءة رقم الإصدار من Gradle أو HTML"
+            exit 1
+          fi
+          if [ "$APP_VERSION" != "$HTML_VERSION" ]; then
+            echo "::error::اختلاف الإصدار: Gradle=$APP_VERSION وHTML=$HTML_VERSION"
+            exit 1
+          fi
+          cp prayer-times.html app/src/main/assets/prayer-times.html
+          echo "تم توحيد واجهة Android على الإصدار $APP_VERSION"
+
+      - name: تجهيز مفتاح التوقيع من GitHub Secrets
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          PRAYERTIMES_KS_PASS: ${{ secrets.PRAYERTIMES_KS_PASS }}
+          PRAYERTIMES_ALIAS: ${{ secrets.PRAYERTIMES_ALIAS }}
+          PRAYERTIMES_KEY_PASS: ${{ secrets.PRAYERTIMES_KEY_PASS }}
+        shell: bash
         run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > app/prayertimes-release.keystore
-          fi
+          set -euo pipefail
+          for name in KEYSTORE_B64 PRAYERTIMES_KS_PASS PRAYERTIMES_ALIAS PRAYERTIMES_KEY_PASS; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::GitHub Secret $name غير مضبوط"
+              exit 1
+            fi
+          done
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > app/prayertimes-release.keystore
+          {
+            echo "PRAYERTIMES_KS_PASS=$PRAYERTIMES_KS_PASS"
+            echo "PRAYERTIMES_ALIAS=$PRAYERTIMES_ALIAS"
+            echo "PRAYERTIMES_KEY_PASS=$PRAYERTIMES_KEY_PASS"
+          } >> "$GITHUB_ENV"
 
       - name: بناء APK موقّع
         run: bash gradlew assembleRelease --no-daemon
 
+      - name: التحقق من APK ورقم الإصدار المضمّن
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/release/app-release.apk"
+          "$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)/apksigner" verify "$APK"
+          APP_VERSION=$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle | head -1)
+          EMBEDDED_VERSION=$(unzip -p "$APK" assets/prayer-times.html | grep -oP 'var CURRENT_APP_VERSION\s*=\s*"\K[0-9.]+' | head -1)
+          if [ "$APP_VERSION" != "$EMBEDDED_VERSION" ]; then
+            echo "::error::APK يحتوي واجهة بإصدار $EMBEDDED_VERSION بينما Gradle هو $APP_VERSION"
+            exit 1
+          fi
+          echo "APK version verified: $APP_VERSION"
+
       - name: تسمية الملف
         id: ver
+        shell: bash
         run: |
-          V=$(grep -oP 'versionName\s+"\K[0-9.]+' app/build.gradle)
+          V=$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle | head -1)
           echo "ver=$V" >> "$GITHUB_OUTPUT"
           cp app/build/outputs/apk/release/app-release.apk "prayer-times-v$V.apk"
 
-      - name: رفع الملف إلى Releases
+      - name: نشر APK في Releases لهذا المستودع
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.ver }}
           name: v${{ steps.ver.outputs.ver }} — تطبيق مواقيت الصلاة للأندرويد
-          body: بناء آلي من سير GitHub Actions — يتضمن مقاطع تنبيهات السحور والثلث الأخير من الليل.
+          body: بناء آلي من مستودع prayer-times — واجهة الويب وAndroid موحّدة الإصدار.
           files: prayer-times-v*.apk

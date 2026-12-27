@@ -2,7 +2,7 @@
 
 > تطبيق مواقيت صلاة شامل: حساب فلكي دقيق، أذان وتنبيهات صوتية، بوصلة قبلة، ووضع للشاشات الذكية — يعمل بلا إنترنت.
 
-![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web%20%7C%20Smart%20TV-green) ![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-red) ![Version](https://img.shields.io/badge/version-v26.55-blue)
+![Platform](https://img.shields.io/badge/platform-Android%20%7C%20Web%20%7C%20Smart%20TV-green) ![License](https://img.shields.io/badge/license-All%20Rights%20Reserved-red) ![Version](https://img.shields.io/badge/version-v26.57-blue)
 
 ## 📲 التحميل
 

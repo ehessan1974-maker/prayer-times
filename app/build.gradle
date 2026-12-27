@@ -11,21 +11,20 @@ android {
         minSdk 19
         targetSdk 34
         // v26.52 كانت versionCode=2652 — نزيد بنفس النمط
-        versionCode 2656
-        versionName "26.56"
+        versionCode 2657
+        versionName "26.57"
     }
 
     signingConfigs {
         release {
-            // المفتاح الافتراضي المرفق مع المشروع: app/prayertimes-release.keystore
-            // إن وجدت مفتاحك الأصلي (المستخدم لإصدار v26.52) ضع مكانه وغيّر كلمات السر:
-            //   عبر متغيرات البيئة PRAYERTIMES_KEYSTORE / PRAYERTIMES_KS_PASS / PRAYERTIMES_ALIAS / PRAYERTIMES_KEY_PASS
-            //   أو عبر خصائص gradle: prayertimes.keystore / prayertimes.kspass / prayertimes.alias / prayertimes.keypass
-            def ksFile  = System.getenv("PRAYERTIMES_KEYSTORE")  ?: (project.hasProperty("prayertimes.keystore")  ? project.property("prayertimes.keystore")  : "prayertimes-release.keystore")
-            def ksPass  = System.getenv("PRAYERTIMES_KS_PASS")   ?: (project.hasProperty("prayertimes.kspass")    ? project.property("prayertimes.kspass")    : "prayertimes2026")
-            def ksAlias = System.getenv("PRAYERTIMES_ALIAS")     ?: (project.hasProperty("prayertimes.alias")     ? project.property("prayertimes.alias")     : "prayertimes")
-            def keyPass = System.getenv("PRAYERTIMES_KEY_PASS")  ?: (project.hasProperty("prayertimes.keypass")   ? project.property("prayertimes.keypass")   : "prayertimes2026")
-            storeFile file(ksFile)
+            // يُنشأ ملف التوقيع من GitHub Secret KEYSTORE_B64 أثناء البناء.
+            def ksPass = System.getenv("PRAYERTIMES_KS_PASS")
+            def ksAlias = System.getenv("PRAYERTIMES_ALIAS")
+            def keyPass = System.getenv("PRAYERTIMES_KEY_PASS")
+            if (!ksPass || !ksAlias || !keyPass) {
+                throw new GradleException("Missing Android signing secrets: PRAYERTIMES_KS_PASS, PRAYERTIMES_ALIAS, PRAYERTIMES_KEY_PASS")
+            }
+            storeFile file("prayertimes-release.keystore")
             storePassword ksPass
             keyAlias ksAlias
             keyPassword keyPass
