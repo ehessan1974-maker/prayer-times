@@ -6,9 +6,6 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 concurrency:
   group: build-apk
   cancel-in-progress: true
@@ -16,9 +13,14 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
     steps:
       - name: تنزيل المستودع
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: إعداد JDK 17
         uses: actions/setup-java@v4
@@ -69,13 +71,12 @@ jobs:
             fi
           done
           printf '%s' "$KEYSTORE_B64" | base64 --decode > app/prayertimes-release.keystore
-          {
-            echo "PRAYERTIMES_KS_PASS=$PRAYERTIMES_KS_PASS"
-            echo "PRAYERTIMES_ALIAS=$PRAYERTIMES_ALIAS"
-            echo "PRAYERTIMES_KEY_PASS=$PRAYERTIMES_KEY_PASS"
-          } >> "$GITHUB_ENV"
 
       - name: بناء APK موقّع
+        env:
+          PRAYERTIMES_KS_PASS: ${{ secrets.PRAYERTIMES_KS_PASS }}
+          PRAYERTIMES_ALIAS: ${{ secrets.PRAYERTIMES_ALIAS }}
+          PRAYERTIMES_KEY_PASS: ${{ secrets.PRAYERTIMES_KEY_PASS }}
         run: bash gradlew assembleRelease --no-daemon
 
       - name: التحقق من APK ورقم الإصدار المضمّن
