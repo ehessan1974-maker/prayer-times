@@ -1,0 +1,62 @@
+name: فحص شهادة مفتاح التوقيع
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect-signing-key:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: تنزيل المستودع
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: إعداد Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: تجهيز مفتاح التوقيع
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_B64:-}" ]; then
+            echo "::error::KEYSTORE_B64 غير مضبوط"
+            exit 1
+          fi
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > /tmp/signing.keystore
+          test -s /tmp/signing.keystore
+
+      - name: فحص بصمة شهادة التوقيع
+        env:
+          PRAYRTIMES_KS_PASS: ${{ secrets.PRAYRTIMES_KS_PASS }}
+          PRAYRTIMES_ALIAS: ${{ secrets.PRAYRTIMES_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "${PRAYRTIMES_KS_PASS:-}" ]; then
+            echo "::error::PRAYRTIMES_KS_PASS غير متاح أو فارغ"
+            exit 1
+          fi
+
+          if [ -z "${PRAYRTIMES_ALIAS:-}" ]; then
+            echo "::error::PRAYRTIMES_ALIAS غير متاح أو فارغ"
+            exit 1
+          fi
+          keytool -list -v \
+            -keystore /tmp/signing.keystore \
+            -storepass:env PRAYRTIMES_KS_PASS \
+            -alias "$PRAYRTIMES_ALIAS" |
+            grep -E 'Alias name:|Entry type:|SHA1:|SHA256:|Subject Public Key Algorithm:'
+
+      - name: حذف ملف المفتاح المؤقت
+        if: always()
+        run: rm -f /tmp/signing.keystore
