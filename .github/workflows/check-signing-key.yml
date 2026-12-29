@@ -44,8 +44,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${PRAYRTIMES_KS_PASS:-}" ] || [ -z "${PRAYRTIMES_ALIAS:-}" ]; then
-            echo "::error::إعدادات التوقيع غير مكتملة"
+          if [ -z "${PRAYRTIMES_KS_PASS:-}" ]; then
+            echo "::error::PRAYRTIMES_KS_PASS غير متاح أو فارغ"
+            exit 1
+          fi
+
+          if [ -z "${PRAYRTIMES_ALIAS:-}" ]; then
+            echo "::error::PRAYRTIMES_ALIAS غير متاح أو فارغ"
             exit 1
           fi
           keytool -list -v \
