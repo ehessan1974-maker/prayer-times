@@ -72,6 +72,20 @@ jobs:
           done
           printf '%s' "$KEYSTORE_B64" | base64 --decode > app/prayertimes-release.keystore
 
+      - name: التحقق من بصمة شهادة مفتاح التوقيع
+        env:
+          PRAYRTIMES_KS_PASS: ${{ secrets.PRAYRTIMES_KS_PASS }}
+          PRAYRTIMES_ALIAS: ${{ secrets.PRAYRTIMES_ALIAS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "===== Signing certificate fingerprint ====="
+          keytool -list -v \
+            -keystore app/prayertimes-release.keystore \
+            -storepass:env PRAYRTIMES_KS_PASS \
+            -alias "$PRAYRTIMES_ALIAS" |
+            grep -E 'Alias name:|Entry type:|SHA1:|SHA256:|Subject Public Key Algorithm:'
+
       - name: بناء APK موقّع
         env:
           PRAYERTIMES_KS_PASS: ${{ secrets.PRAYERTIMES_KS_PASS }}
