@@ -35,6 +35,17 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > /tmp/signing.keystore
           test -s /tmp/signing.keystore
 
+      - name: تشخيص توفر كلمة مرور المفتاح
+        env:
+          PASS_PRESENT: ${{ secrets.PRAYRTIMES_KS_PASS != '' }}
+        shell: bash
+        run: |
+          if [ "$PASS_PRESENT" = "true" ]; then
+            echo "PASS_PRESENT=true"
+          else
+            echo "::error::PASS_PRESENT=false"
+            exit 1
+          fi
       - name: فحص بصمة شهادة التوقيع
         env:
           PRAYRTIMES_KS_PASS: ${{ secrets.PRAYRTIMES_KS_PASS }}
