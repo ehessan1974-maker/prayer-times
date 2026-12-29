@@ -1,3 +1,4 @@
+
 name: فحص شهادة مفتاح التوقيع
 
 on:
@@ -28,10 +29,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           if [ -z "${KEYSTORE_B64:-}" ]; then
             echo "::error::KEYSTORE_B64 غير مضبوط"
             exit 1
           fi
+
           printf '%s' "$KEYSTORE_B64" | base64 --decode > /tmp/signing.keystore
           test -s /tmp/signing.keystore
 
@@ -46,6 +49,7 @@ jobs:
             echo "::error::PASS_PRESENT=false"
             exit 1
           fi
+
       - name: فحص بصمة شهادة التوقيع
         env:
           PRAYERTIMES_KS_PASS: ${{ secrets.PRAYERTIMES_KS_PASS }}
@@ -53,6 +57,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           if [ -z "${PRAYERTIMES_KS_PASS:-}" ]; then
             echo "::error::PRAYERTIMES_KS_PASS غير متاح أو فارغ"
             exit 1
@@ -62,6 +67,7 @@ jobs:
             echo "::error::PRAYERTIMES_ALIAS غير متاح أو فارغ"
             exit 1
           fi
+
           keytool -list -v \
             -keystore /tmp/signing.keystore \
             -storepass:env PRAYERTIMES_KS_PASS \
