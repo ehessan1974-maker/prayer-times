@@ -35,26 +35,37 @@ jobs:
           printf '%s' "$KEYSTORE_B64" | base64 --decode > /tmp/signing.keystore
           test -s /tmp/signing.keystore
 
+      - name: تشخيص توفر كلمة مرور المفتاح
+        env:
+          PASS_PRESENT: ${{ secrets.PRAYERTIMES_KS_PASS != '' }}
+        shell: bash
+        run: |
+          if [ "$PASS_PRESENT" = "true" ]; then
+            echo "PASS_PRESENT=true"
+          else
+            echo "::error::PASS_PRESENT=false"
+            exit 1
+          fi
       - name: فحص بصمة شهادة التوقيع
         env:
-          PRAYRTIMES_KS_PASS: ${{ secrets.PRAYRTIMES_KS_PASS }}
-          PRAYRTIMES_ALIAS: ${{ secrets.PRAYRTIMES_ALIAS }}
+          PRAYERTIMES_KS_PASS: ${{ secrets.PRAYERTIMES_KS_PASS }}
+          PRAYERTIMES_ALIAS: ${{ secrets.PRAYERTIMES_ALIAS }}
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${PRAYRTIMES_KS_PASS:-}" ]; then
-            echo "::error::PRAYRTIMES_KS_PASS غير متاح أو فارغ"
+          if [ -z "${PRAYERTIMES_KS_PASS:-}" ]; then
+            echo "::error::PRAYERTIMES_KS_PASS غير متاح أو فارغ"
             exit 1
           fi
 
-          if [ -z "${PRAYRTIMES_ALIAS:-}" ]; then
-            echo "::error::PRAYRTIMES_ALIAS غير متاح أو فارغ"
+          if [ -z "${PRAYERTIMES_ALIAS:-}" ]; then
+            echo "::error::PRAYERTIMES_ALIAS غير متاح أو فارغ"
             exit 1
           fi
           keytool -list -v \
             -keystore /tmp/signing.keystore \
-            -storepass:env PRAYRTIMES_KS_PASS \
-            -alias "$PRAYRTIMES_ALIAS" |
+            -storepass:env PRAYERTIMES_KS_PASS \
+            -alias "$PRAYERTIMES_ALIAS" |
             grep -E 'Alias name:|Entry type:|SHA1:|SHA256:|Subject Public Key Algorithm:'
 
       - name: حذف ملف المفتاح المؤقت
