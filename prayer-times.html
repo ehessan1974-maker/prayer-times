@@ -14066,33 +14066,35 @@ function trOcrEnsureLib(cb, fail) {
 // المسار: اختيار الملف ← استخراج النص (FileReader للنصي، mammoth للوورد، pdf.js النسخة القديمة المتوافقة مع الأجهزة الضعيفة للـPDF)
 // ← تقسيم على حدود الكلمات (1100 حرفاً) ← ترجمة تسلسلية عبر نفس مصادر TR_SOURCES (مع تكسير إضافي تلقائي للمصادر قصيرة الحد مثل MyMemory)
 // ← عرض النتيجة تدريجياً في خانة الترجمة ونسبة الإنجاز في شريط الحالة. فشل جزء = تجربة كل المصادر ثم إعادة كاملة ثم عرض ما اكتمل.
-var trDocBusy = false;
+var trDocBusy = false, trDocGen = 0;
 function trDocPick() {
   if (trDocBusy) { trStatus("⏳ ترجمة مستند جارية بالفعل — انتظر انتهاءها أو ابدأ مستنداً جديداً بعد قليل", true); return; }
   var f = el("trDocFile"); if (!f) return;
   try { f.value = ""; } catch (eV) {}
   f.click();
 }
-function trDocEnd() { trDocBusy = false; try { trSetBusy(false); } catch (eB) {} }
+function trDocEnd(docGen) { if (docGen != null && docGen !== trDocGen) return; trDocBusy = false; try { trSetBusy(false); } catch (eB) {} }
 function trDocFilechg(inp) {
   var f = inp && inp.files && inp.files[0];
   if (!f) return;
   var name = f.name || "مستند";
   var ext = (String(name).split(".").pop() || "").toLowerCase();
   if (f.size > 12 * 1024 * 1024) { trStatus("✗ «" + name + "» كبير جداً (الحد 12 ميغابايت) — قسّمه إلى ملفات أصغر أو انسخ منه النص المهم", true); return; }
+  var docGen = ++trDocGen;
   trDocBusy = true;
   try { trSetBusy(true); trFixClear(); trAddHide(); } catch (eS) {}
   trStatus("⏳ جارٍ فتح «" + name + "»…");
   var got = function (txt) {
+    if (docGen !== trDocGen) return;
     txt = String(txt || "").replace(/\u0000/g, "").replace(/\uFFFD/g, " ");
     if (txt.replace(/\s+/g, "").length < 2) {
-      trDocEnd();
+      trDocEnd(docGen);
       trStatus("✗ لم أجد نصاً قابلاً للقراءة في «" + name + "»" + (ext === "pdf" ? " — قد يكون مستنداً مصوّراً (صوراً)، فصوّر صفحاته بـ «📷 تصوير» واحداً واحداً" : " — تأكد أنه ملف نصي فعلاً"), true);
       return;
     }
-    trDocTranslate(txt, name);
+    trDocTranslate(txt, name, docGen);
   };
-  var fail = function (why) { trDocEnd(); trStatus("✗ تعذّرت قراءة «" + name + "» — " + why, true); };
+  var fail = function (why) { if (docGen !== trDocGen) return; trDocEnd(docGen); trStatus("✗ تعذّرت قراءة «" + name + "» — " + why, true); };
   try {
     if (ext === "docx" || f.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") trDocReadDocx(f, got, fail);
     else if (ext === "pdf" || f.type === "application/pdf") trDocReadPdf(f, got, fail);
@@ -14208,15 +14210,16 @@ function trDocSplitChunks(text, max) { // حافظ على حدود الفقرا�
   if (buf) out.push(buf);
   return out;
 }
-function trDocTranslate(txt, name) { // تقسيم على حدود الفقرات ثم ترجمة تسلسلية
+function trDocTranslate(txt, name, docGen) { // تقسيم على حدود الفقرات ثم ترجمة تسلسلية
   var CHUNK = 1100;
   var parts = trDocSplitChunks(txt, CHUNK), i = 0, acc = [];
   var gen = ++trState.gen, srcLang = trState.src, dstLang = trState.dst; // تثبيت الاتجاه طوال المستند
-  if (!parts.length) { trDocEnd(); trStatus("✗ المستند فارغ", true); return; }
+  var isCurrent = function () { return docGen === trDocGen && gen === trState.gen; };
+  if (!parts.length) { trDocEnd(docGen); trStatus("✗ المستند فارغ", true); return; }
   var next = function () {
-    if (gen !== trState.gen) return;
+    if (!isCurrent()) { trDocEnd(docGen); return; }
     if (i >= parts.length) {
-      trDocEnd();
+      trDocEnd(docGen);
       var full = acc.join("\n\n").replace(/\n{3,}/g, "\n\n");
       if (!full) { trStatus("✗ لم تُترجم أي جزئية — تحقق من الاتصال ثم أعد المحاولة", true); return; }
       trDocShow(full);
@@ -14226,31 +14229,33 @@ function trDocTranslate(txt, name) { // تقسيم على حدود الفقرا�
     }
     trStatus("📄 جارٍ ترجمة «" + name + "» — الجزء " + (i + 1) + " من " + parts.length + "…");
     trDocChunk(parts[i], 0, function (t) {
-      if (gen !== trState.gen) return;
+      if (!isCurrent()) { trDocEnd(docGen); return; }
       acc.push(t); i++;
       trDocShow(acc.join("\n\n").replace(/\n{3,}/g, "\n\n")); // عرض تدريجي مع فواصل الفقرات
       next();
     }, function () {
-      if (gen !== trState.gen) return;
-      trDocEnd();
+      if (!isCurrent()) { trDocEnd(docGen); return; }
+      trDocEnd(docGen);
       if (acc.length) { trDocShow(acc.join("\n\n").replace(/\n{3,}/g, "\n\n")); trStatus("✗ توقفت الترجمة عند الجزء " + (i + 1) + "/" + parts.length + " — انقطع الاتصال (عرضتُ ما اكتمل — أعد المحاولة لإكمال الباقي)", true); }
       else trStatus("✗ تعذّر الوصول لخدمة الترجمة — تحقق من اتصال الإنترنت ثم أعد المحاولة", true);
-    }, srcLang, dstLang);
+    }, srcLang, dstLang, isCurrent);
   };
   next();
 }
-function trDocChunk(text, attempt, ok, fail, srcLang, dstLang) { // جزء واحد: تجربة المصادر مع اتجاه ثابت
+function trDocChunk(text, attempt, ok, fail, srcLang, dstLang, isCurrent) { // جزء واحد: تجربة المصادر مع اتجاه ثابت
   var base = trState.lastSrcIdx || 0, order = [], k, pos = 0;
   for (k = 0; k < TR_SOURCES.length; k++) order.push((base + k) % TR_SOURCES.length);
   var tryPos = function () {
+    if (isCurrent && !isCurrent()) { fail(); return; }
     if (pos >= order.length) {
-      if (attempt < 1) { setTimeout(function () { trDocChunk(text, attempt + 1, ok, fail, srcLang, dstLang); }, 1800); return; }
+      if (attempt < 1) { setTimeout(function () { if (isCurrent && !isCurrent()) { fail(); return; } trDocChunk(text, attempt + 1, ok, fail, srcLang, dstLang, isCurrent); }, 1800); return; }
       fail(); return;
     }
     var idx = order[pos];
     trTranslateChunked(text, TR_SOURCES[idx], function (t) {
+      if (isCurrent && !isCurrent()) { fail(); return; }
       if (trClean(t)) { trState.lastSrcIdx = idx; ok(t); } else { pos++; tryPos(); }
-    }, function () { pos++; tryPos(); }, srcLang, dstLang);
+    }, function () { if (isCurrent && !isCurrent()) { fail(); return; } pos++; tryPos(); }, srcLang, dstLang);
   };
   tryPos();
 }
