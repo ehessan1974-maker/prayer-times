@@ -10256,6 +10256,7 @@ function trOnInput() {
   if (v.length > TR_MAX) { inp.value = v.substring(0, TR_MAX); v = inp.value; }
   el("trCount").textContent = v.length + " / " + TR_MAX;
   if (trState.autoTimer) clearTimeout(trState.autoTimer);
+  trDocCancel(); // إلغاء قراءة/ترجمة المستند فور تغيير النص ومنع بقاء الواجهة مشغولة
   trState.gen++; // إبطال أي طلب بدأ بالنص السابق فور تغيّر الإدخال
   if (trState.busy) trSetBusy(false);
   if (!trClean(v)) { trOutReset(); return; }
@@ -10427,12 +10428,14 @@ function trApplyDir() {
 
 function trSetDir(s) {
   if (s === trState.src) return;
+  trDocCancel();
   trState.gen++; if (trState.busy) trSetBusy(false);
   trState.src = s; trState.dst = s === "ar" ? "en" : "ar";
   trApplyDir();
 }
 
 function trSwap() {
+  trDocCancel();
   trState.gen++; if (trState.busy) trSetBusy(false);
   var t = trState.src; trState.src = trState.dst; trState.dst = t;
   var inp = el("trInput"), out = el("trOutput");
@@ -14074,6 +14077,7 @@ function trDocPick() {
   f.click();
 }
 function trDocEnd(docGen) { if (docGen != null && docGen !== trDocGen) return; trDocBusy = false; try { trSetBusy(false); } catch (eB) {} }
+function trDocCancel() { if (!trDocBusy) return; trDocGen++; trDocBusy = false; try { trSetBusy(false); } catch (eC) {} }
 function trDocFilechg(inp) {
   var f = inp && inp.files && inp.files[0];
   if (!f) return;
