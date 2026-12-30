@@ -10225,9 +10225,10 @@ function trSplitChunks(text, max) {
   return out;
 }
 
-function trTranslateChunked(text, src, done, fail) {
+function trTranslateChunked(text, src, done, fail, srcLang, dstLang) {
+  srcLang = srcLang || trState.src; dstLang = dstLang || trState.dst;
   if (!src.maxChunk || text.length <= src.maxChunk) {
-    trXhr(src.build(text, trState.src, trState.dst), function (r) {
+    trXhr(src.build(text, srcLang, dstLang), function (r) {
       var t = src.parse(r);
       if (t) done(t); else fail();
     }, fail);
@@ -10236,7 +10237,7 @@ function trTranslateChunked(text, src, done, fail) {
   var parts = trSplitChunks(text, src.maxChunk), acc = [], idx = 0;
   var next = function () {
     if (idx >= parts.length) { done(trClean(acc.join(" "))); return; }
-    trXhr(src.build(parts[idx], trState.src, trState.dst), function (r) {
+    trXhr(src.build(parts[idx], srcLang, dstLang), function (r) {
       var t = src.parse(r);
       if (!t) { fail(); return; }
       acc.push(t); idx++; next();
@@ -10255,7 +10256,9 @@ function trOnInput() {
   if (v.length > TR_MAX) { inp.value = v.substring(0, TR_MAX); v = inp.value; }
   el("trCount").textContent = v.length + " / " + TR_MAX;
   if (trState.autoTimer) clearTimeout(trState.autoTimer);
-  if (!trClean(v)) { trOutReset(); return; } // v26.22: تفريغ خانة الترجمة فور تفريغ خانة المصدر
+  trState.gen++; // إبطال أي طلب بدأ بالنص السابق فور تغيّر الإدخال
+  if (trState.busy) trSetBusy(false);
+  if (!trClean(v)) { trOutReset(); return; }
   trState.autoTimer = setTimeout(function () { trTranslate(false); trDefAuto(); }, 900);
 }
 
@@ -10305,7 +10308,12 @@ function trApplyDir() {
   trPhoneticsRefresh();
 }
 
-function trSetDir(s) { if (s === trState.src) return; trState.src = s; trState.dst = s === "ar" ? "en" : "ar"; trApplyDir(); }
+function trSetDir(s) {
+  if (s === trState.src) return;
+  trState.gen++; if (trState.busy) trSetBusy(false);
+  trState.src = s; trState.dst = s === "ar" ? "en" : "ar";
+  trApplyDir();
+}
 
 function trSwap() {
   var t = trState.src; trState.src = trState.dst; trState.dst = t;
@@ -11753,7 +11761,7 @@ function trTranslate(manual) {
   if (!inp) return;
   var q = trClean(inp.value || "");
   if (!q) { if (manual) { trOutReset(); trStatus("اكتب نصاً أولاً", true); } return; }
-  if (trState.busy) return;
+  var gen = ++trState.gen, srcLang = trState.src, dstLang = trState.dst;
   trSetBusy(true);
   trStatus("جارٍ الترجمة…");
   trFixClear();
@@ -11770,7 +11778,7 @@ function trTranslate(manual) {
     }
     var order = [trState.lastSrcIdx], i;
     for (i = 0; i < TR_SOURCES.length; i++) { if (i !== trState.lastSrcIdx) order.push(i); }
-    trTryChain(order, 0, q, off);
+    trTryChain(order, 0, q, off, gen, srcLang, dstLang);
     return;
   }
   if (off && off.full) { // بلا إنترنت: ترجمة القاموس المدمج الكاملة
@@ -11795,7 +11803,8 @@ function trTranslate(manual) {
   }
 }
 
-function trTryChain(order, pos, q, off) {
+function trTryChain(order, pos, q, off, g, srcLang, dstLang) {
+  if (g !== trState.gen) return;
   if (pos >= order.length) {
     trSetBusy(false);
     if (off) {
@@ -11810,10 +11819,9 @@ function trTryChain(order, pos, q, off) {
     return;
   }
   var s = TR_SOURCES[order[pos]];
-  var g = trState.gen; // v26.22: إلغاء النتيجة إن فُرّغت الخانة أثناء الترجمة
   trTranslateChunked(q, s, function (result) {
-    if (g !== trState.gen) { trSetBusy(false); return; }
-    if (!result || !trClean(result)) { trTryChain(order, pos + 1, q, off); return; }
+    if (g !== trState.gen) return;
+    if (!result || !trClean(result)) { trTryChain(order, pos + 1, q, off, g, srcLang, dstLang); return; }
     trState.lastSrcIdx = order[pos];
     trSetBusy(false);
     trShowResult(result);
@@ -11823,7 +11831,7 @@ function trTryChain(order, pos, q, off) {
     trAddOffer(q, result);
     trStatus("✓ استُشيرت " + (s.name === "mymemory" ? "MyMemory (بديل) — الشبكة الحالية تمنع ترجمة جوجل" : "ترجمة جوجل مباشرة"));
     trMaybeShowSyn(q, result, g); // v26.23: عرض المورد للكلمة المفردة
-  }, function () { if (g !== trState.gen) { trSetBusy(false); return; } trTryChain(order, pos + 1, q, off); });
+  }, function () { if (g !== trState.gen) return; trTryChain(order, pos + 1, q, off, g, srcLang, dstLang); }, srcLang, dstLang);
 }
 
 // ===== تفصيل كلمة بكلمة =====
@@ -11937,9 +11945,10 @@ function trDbFixApply() { // v26.32: استبدال فوري بضغطة واحد
   if (!trDbFix) return;
   var f = trDbFix;
   trUserLoad();
+  var before = trUserData.slice(0);
   if (!trUserUpsertFix(f.q, f.goog, f.d)) { trToast("قاموسك وصل 800 مدخل — احذف بعض الكلمات لتفعيل التصحيح"); return; }
   try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); }
-  catch (e) { trToast("تعذر الحفظ — ذاكرة الجهاز ممتلئة"); return; }
+  catch (e) { trUserData = before; trUserBuild(); trToast("تعذّر الحفظ — أُعيد القاموس إلى حالته السابقة"); return; }
   trDbFix = null;
   trUserBuild();
   trFixRenderAll();
@@ -12346,16 +12355,21 @@ function trDefSay(i) {
 
 // ===== السجل =====
 function trHistLoad() {
-  try { var h = JSON.parse(localStorage.getItem("trHistV1") || "[]"); return h || []; } catch (e) { return []; }
+  try {
+    var h = JSON.parse(localStorage.getItem("trHistV1") || "[]");
+    if (Object.prototype.toString.call(h) !== "[object Array]") return [];
+    return h.filter(function (it) { return it && typeof it.q === "string" && typeof it.r === "string" && (it.d === "ar>en" || it.d === "en>ar"); });
+  } catch (e) { return []; }
 }
 function trHistSave(q, r, dir, mode) {
   try {
     var h = trHistLoad();
-    if (h.length && h[0].q === q && h[0].r === r) return;
+    if (h.length && h[0].q === q && h[0].r === r && h[0].d === dir) return true;
     h.unshift({ q: q, r: r, d: dir, m: mode, t: Date.now() });
     if (h.length > 60) h.length = 60;
     localStorage.setItem("trHistV1", JSON.stringify(h));
-  } catch (e) {}
+    return true;
+  } catch (e) { return false; }
 }
 function trHistTime(ts) {
   try { var d = new Date(ts), h = d.getHours(), m = d.getMinutes(); return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m; } catch (e) { return ""; }
@@ -12376,7 +12390,10 @@ function trHistRender() {
 }
 function trHistOpen() { trHistRender(); el("trHistWin").classList.add("open"); }
 function trHistClose() { el("trHistWin").classList.remove("open"); }
-function trHistClear() { try { localStorage.removeItem("trHistV1"); } catch (e) {} trHistRender(); }
+function trHistClear() {
+  try { localStorage.removeItem("trHistV1"); trHistRender(); }
+  catch (e) { trToast("تعذّر مسح سجل الترجمات — لم تتغير البيانات المحفوظة"); trHistRender(); }
+}
 function trHistRestore(i) {
   var h = trHistLoad(), it = h[i];
   if (!it) return;
@@ -12391,10 +12408,11 @@ function trHistRestore(i) {
 }
 function trHistDel(ev, i) {
   try { ev.stopPropagation(); } catch (e) {}
-  var h = trHistLoad();
-  h.splice(i, 1);
-  try { localStorage.setItem("trHistV1", JSON.stringify(h)); } catch (e2) {}
-  trHistRender();
+  var h = trHistLoad(), next = h.slice(0);
+  if (i < 0 || i >= next.length) return;
+  next.splice(i, 1);
+  try { localStorage.setItem("trHistV1", JSON.stringify(next)); trHistRender(); }
+  catch (e2) { trToast("تعذّر حذف العنصر — لم يُحفظ التغيير"); trHistRender(); }
 }
 
 // ===== قاموسي ⭐ — كلمات أضافها المستخدم من ترجمات الإنترنت تعمل بلا إنترنت — v26.21 =====
@@ -12512,7 +12530,9 @@ function trAddConfirm() {
     }
     if (dupe !== -1) { trToast("هذه الترجمة موجودة في قاموسك مسبقاً ⭐"); return; }
     trUserData[idx] = { x: x, y: y, d: trUserData[idx].d, t: Date.now() };
-    try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); } catch (e) { trToast("تعذر الحفظ — ذاكرة الجهاز ممتلئة"); return; }
+    var beforeEdit = trUserData.slice(0);
+    try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); }
+    catch (e) { trUserData = beforeEdit; trUserBuild(); trToast("تعذّر الحفظ — أُعيد المدخل إلى حالته السابقة"); return; }
     trAddEdit = -1;
     trAddHide();
     trAddClose();
@@ -12525,13 +12545,15 @@ function trAddConfirm() {
   }
   if (!trAddData) { trAddClose(); return; }
   if (trUserHas(x, y)) { trAddHide(); trAddClose(); trToast("هذه الترجمة موجودة في قاموسك مسبقاً ⭐"); return; }
-  if (trAddData.fx) { // v26.32: حفظ تصحيح القاعدة — استبدال مدخل الكلمة نفسها إن وجد
+  var beforeAdd = trUserData.slice(0);
+  if (trAddData.fx) {
     if (!trUserUpsertFix(x, y, trAddData.d)) { trToast("قاموسك وصل 800 مدخل — احذف بعض الكلمات من «⭐ قاموسي»"); return; }
   } else {
     if (trUserData.length >= 800) { trToast("قاموسك وصل 800 مدخل — احذف بعض الكلمات من «⭐ قاموسي»"); return; }
     trUserData.push({ x: x, y: y, d: trAddData.d, t: Date.now() });
   }
-  try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); } catch (e) { trUserData.pop(); trToast("تعذر الحفظ — ذاكرة الجهاز ممتلئة"); return; }
+  try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); }
+  catch (e) { trUserData = beforeAdd; trUserBuild(); trToast("تعذّر الحفظ — أُعيد القاموس إلى حالته السابقة"); return; }
   trUserBuild();
   trAddHide();
   trAddClose();
@@ -12577,24 +12599,21 @@ function trUserRender() {
 function trUserDel(i) {
   trUserLoad();
   if (!trUserData[i]) return;
-  var w = trUserData[i].x;
+  var before = trUserData.slice(0), w = trUserData[i].x;
   trUserData.splice(i, 1);
-  try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); } catch (e) {}
-  trUserBuild();
-  trUserRender();
-  trToast("حُذفت «" + w + "» من قاموسك");
+  try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); }
+  catch (e) { trUserData = before; trUserBuild(); trUserRender(); trToast("تعذّر الحذف — لم تتغير بيانات قاموسك المحفوظة"); return; }
+  trUserBuild(); trUserRender(); trToast("حُذفت «" + w + "» من قاموسك");
 }
 function trUserClearAll() {
   trUserLoad();
   if (!trUserData.length) return;
-  var ok = false;
-  try { ok = confirm("حذف كل كلمات قاموسي (" + trUserData.length + " مدخل)؟"); } catch (e) { ok = true; }
+  var ok = false, before = trUserData.slice(0);
+  try { ok = confirm("حذف كل كلمات قاموسي (" + trUserData.length + " مدخل)؟"); } catch (e) { ok = false; }
   if (!ok) return;
-  trUserData = [];
-  try { localStorage.removeItem("trUserDictV1"); } catch (e2) {}
-  trUserBuild();
-  trUserRender();
-  trToast("تم تفريغ قاموسي ⭐");
+  try { localStorage.removeItem("trUserDictV1"); }
+  catch (e2) { trUserData = before; trUserBuild(); trUserRender(); trToast("تعذّر تفريغ القاموس — بقيت البيانات المحفوظة كما هي"); return; }
+  trUserData = []; trUserBuild(); trUserRender(); trToast("تم تفريغ قاموسي ⭐");
 }
 function trUserCopyFixes() { // v26.32: نسخ تصحيحات جوجل المحفوظة لتثبيتها في قاعدة التطبيق المصدرية
   trUserLoad();
