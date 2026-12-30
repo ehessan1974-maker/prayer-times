@@ -6815,18 +6815,23 @@ function buildDayNativeAlarms(tObj, dayOffset, notifShift, nowMs, rc) {
       }
     }
 
-    if (prayerMs > nowMs) {
-      if (isSunrise && set.alarm) {
-          out.push({ triggerAtMs: prayerMs, audioFile: "shorouq.mp3", title: "☀️ حان وقت شروق الشمس", text: "شروق الشمس", notifId: 4000 + notifShift + i, requestCode: rc.v++ });
-      } else if (!isSunrise && set.adhan) {
-          var adhanTitle = "🕌 حان وقت صلاة " + prayerName + " - الأذان";
-          out.push({ triggerAtMs: prayerMs, audioFile: "adhan.mp3", title: adhanTitle, text: "الأذان", notifId: 4000 + notifShift + i, requestCode: rc.v++ });
-          if (set.dua) {
-            var duaMs = prayerMs + 210000;
-            if (duaMs > nowMs) {
-              out.push({ triggerAtMs: duaMs, audioFile: "duaAudio.mp3", title: "🤲 الدعاء بعد الأذان - صلاة " + prayerName, text: "الدعاء بعد الأذان", notifId: 4500 + notifShift + i, requestCode: rc.v++ });
-            }
-          }
+    // v26.59: فصل جدولة الدعاء عن شرط كون وقت الأذان في المستقبل.
+    // قد تحدث مزامنة بعد الأذان وقبل موعد الدعاء (بعد 210 ثوانٍ)، ويجب ألا يسقط الدعاء.
+    // كما أن خيار الدعاء مستقل عن خيار صوت الأذان.
+    if (isSunrise) {
+      if (set.alarm && prayerMs > nowMs) {
+        out.push({ triggerAtMs: prayerMs, audioFile: "shorouq.mp3", title: "☀️ حان وقت شروق الشمس", text: "شروق الشمس", notifId: 4000 + notifShift + i, requestCode: rc.v++ });
+      }
+    } else {
+      if (set.adhan && prayerMs > nowMs) {
+        var adhanTitle = "🕌 حان وقت صلاة " + prayerName + " - الأذان";
+        out.push({ triggerAtMs: prayerMs, audioFile: "adhan.mp3", title: adhanTitle, text: "الأذان", notifId: 4000 + notifShift + i, requestCode: rc.v++ });
+      }
+      if (set.dua) {
+        var duaMs = prayerMs + 210000;
+        if (duaMs > nowMs) {
+          out.push({ triggerAtMs: duaMs, audioFile: "duaAudio.mp3", title: "🤲 الدعاء بعد الأذان - صلاة " + prayerName, text: "الدعاء بعد الأذان", notifId: 4500 + notifShift + i, requestCode: rc.v++ });
+        }
       }
     }
 
