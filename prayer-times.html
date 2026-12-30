@@ -10154,7 +10154,7 @@ function compareVersions(a, b) {
 // الناطق v26.38: كاش صوتي محلي (IndexedDB) ← صوت الجهاز بمراقب فشل ← translate_tts عبر <audio> — وكل نطق إنترنت يُخزَّن للعمل دون إنترنت
 // =====================================================================
 var TR_MAX = 1500;
-var trState = { src: "ar", dst: "en", autoTimer: null, lastSrcIdx: 0, queue: [], cur: null, lang: "ar", busy: false, spLang: "ar", spMode: "auto", tplLines: [], gen: 0, result: "", synHtml: "" }; // v26.19 + خيارات الناطق وقوالب الكتابة — v26.30: نص الترجمة وعرض المورد للعرض الموحد
+var trState = { src: "ar", dst: "en", autoTimer: null, lastSrcIdx: 0, queue: [], cur: null, lang: "ar", busy: false, spLang: "ar", spMode: "auto", spGen: 0, tplLines: [], gen: 0, result: "", synHtml: "" }; // v26.19 + خيارات الناطق وقوالب الكتابة — v26.30: نص الترجمة وعرض المورد للعرض الموحد
 
 function trParseArr(r) {
   if (!r) return "";
@@ -10225,9 +10225,10 @@ function trSplitChunks(text, max) {
   return out;
 }
 
-function trTranslateChunked(text, src, done, fail) {
+function trTranslateChunked(text, src, done, fail, srcLang, dstLang) {
+  srcLang = srcLang || trState.src; dstLang = dstLang || trState.dst;
   if (!src.maxChunk || text.length <= src.maxChunk) {
-    trXhr(src.build(text, trState.src, trState.dst), function (r) {
+    trXhr(src.build(text, srcLang, dstLang), function (r) {
       var t = src.parse(r);
       if (t) done(t); else fail();
     }, fail);
@@ -10236,7 +10237,7 @@ function trTranslateChunked(text, src, done, fail) {
   var parts = trSplitChunks(text, src.maxChunk), acc = [], idx = 0;
   var next = function () {
     if (idx >= parts.length) { done(trClean(acc.join(" "))); return; }
-    trXhr(src.build(parts[idx], trState.src, trState.dst), function (r) {
+    trXhr(src.build(parts[idx], srcLang, dstLang), function (r) {
       var t = src.parse(r);
       if (!t) { fail(); return; }
       acc.push(t); idx++; next();
@@ -10255,7 +10256,10 @@ function trOnInput() {
   if (v.length > TR_MAX) { inp.value = v.substring(0, TR_MAX); v = inp.value; }
   el("trCount").textContent = v.length + " / " + TR_MAX;
   if (trState.autoTimer) clearTimeout(trState.autoTimer);
-  if (!trClean(v)) { trOutReset(); return; } // v26.22: تفريغ خانة الترجمة فور تفريغ خانة المصدر
+  trDocCancel(); // إلغاء قراءة/ترجمة المستند فور تغيير النص ومنع بقاء الواجهة مشغولة
+  trState.gen++; // إبطال أي طلب بدأ بالنص السابق فور تغيّر الإدخال
+  if (trState.busy) trSetBusy(false);
+  if (!trClean(v)) { trOutReset(); return; }
   trState.autoTimer = setTimeout(function () { trTranslate(false); trDefAuto(); }, 900);
 }
 
@@ -10286,6 +10290,123 @@ function trOutReset() {
   trStatus("");
 }
 
+// إدخال صوتي للمترجم: جسر Android أولاً، ثم Web Speech API في المتصفحات الداعمة.
+var trMicOn = false, trMicGen = 0, trMicRecognition = null, trMicBridgeName = "";
+function trMicSetUi(on) {
+  trMicOn = !!on;
+  var b = el("trMicBtn");
+  if (b) { b.className = "tr-act" + (trMicOn ? " rec" : ""); b.textContent = trMicOn ? "⏹ إيقاف التسجيل" : "🎤 صوت"; }
+}
+function trMicToggle() {
+  if (trMicOn) { trMicStop(); return; }
+  var inp = el("trInput");
+  if (!inp) return;
+  var gen = ++trMicGen;
+  trMicSetUi(true);
+  if (window.AndroidPrayer && typeof AndroidPrayer.startSpeechInput === "function") {
+    var cbName = "trMicBridge_" + gen;
+    trMicBridgeName = cbName;
+    // اسم callback مستقل لكل جلسة: أي نتيجة متأخرة من جلسة سابقة لا تصل إلى الجلسة الجديدة.
+    window[cbName] = function (raw) {
+      if (gen !== trMicGen || !trMicOn) return;
+      var packet = raw;
+      try { if (typeof raw === "string") packet = JSON.parse(raw); } catch (eP) { packet = null; }
+      trMicBridge(raw);
+      if (packet && (packet.type === "final" || (packet.type === "error" && String(packet.text || "").indexOf("إذن الميكروفون") < 0))) {
+        try { delete window[cbName]; } catch (eD) { window[cbName] = null; }
+        if (trMicBridgeName === cbName) trMicBridgeName = "";
+      }
+    };
+    try {
+      AndroidPrayer.startSpeechInput(trState.src === "ar" ? "ar-SA" : "en-US", cbName);
+      trToast("🎤 تحدث الآن…");
+      return;
+    } catch (eN) {
+      try { delete window[cbName]; } catch (eD2) { window[cbName] = null; }
+      if (trMicBridgeName === cbName) trMicBridgeName = "";
+      trMicSetUi(false);
+      trToast("تعذر تشغيل ميكروفون التطبيق: " + (eN.message || eN));
+      return;
+    }
+  }
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    trMicSetUi(false);
+    trToast(location.protocol === "file:" ? "الإدخال الصوتي في المتصفح يحتاج اتصالاً آمناً (HTTPS) أو نسخة التطبيق." : "هذا المتصفح لا يدعم التعرف الصوتي؛ جرّب Chrome أو نسخة التطبيق.");
+    return;
+  }
+  try {
+    var rec = new SR();
+    trMicRecognition = rec;
+    rec.lang = trState.src === "ar" ? "ar-SA" : "en-US";
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.onresult = function (ev) {
+      if (gen !== trMicGen || !trMicOn) return;
+      var finalText = "", interim = "";
+      for (var i = ev.resultIndex || 0; i < ev.results.length; i++) {
+        var item = ev.results[i];
+        if (item.isFinal) finalText += item[0].transcript;
+        else interim += item[0].transcript;
+      }
+      var spoken = finalText || interim;
+      if (spoken) {
+        inp.value = spoken;
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    };
+    rec.onerror = function (ev) {
+      if (gen !== trMicGen) return;
+      trMicSetUi(false); trMicRecognition = null;
+      if (ev && ev.error !== "no-speech" && ev.error !== "aborted") trToast("تعذر التعرف على الصوت: " + ev.error);
+    };
+    rec.onend = function () {
+      if (gen !== trMicGen) return;
+      trMicSetUi(false); trMicRecognition = null;
+    };
+    rec.start();
+    trToast("🎤 تحدث الآن…");
+  } catch (eB) {
+    trMicSetUi(false); trMicRecognition = null;
+    trToast("تعذر بدء التسجيل: " + (eB.message || eB));
+  }
+}
+function trMicBridge(raw) {
+  if (!trMicOn) return;
+  var data = raw;
+  try { if (typeof raw === "string") data = JSON.parse(raw); } catch (eJ) { data = null; }
+  if (!data) return;
+  if (data.type === "partial" || data.type === "final") {
+    var inp = el("trInput");
+    if (inp && data.text) {
+      inp.value = data.text;
+      try { inp.dispatchEvent(new Event("input", { bubbles: true })); } catch (eI) {}
+    }
+    if (data.type === "final") trMicSetUi(false);
+  } else if (data.type === "error") {
+    // عند طلب إذن الميكروفون يرسل الجسر تنبيهاً أولياً ثم يعيد المحاولة بعد موافقة المستخدم.
+    if (String(data.text || "").indexOf("إذن الميكروفون") >= 0) {
+      trToast("يرجى السماح باستخدام الميكروفون.");
+      return;
+    }
+    trMicSetUi(false);
+    trToast(data.text || "تعذر التعرف على الصوت");
+  }
+}
+function trMicStop() {
+  trMicGen++;
+  trMicSetUi(false);
+  if (trMicBridgeName) {
+    try { delete window[trMicBridgeName]; } catch (eD3) { window[trMicBridgeName] = null; }
+    trMicBridgeName = "";
+  }
+  if (trMicRecognition) {
+    try { trMicRecognition.onresult = trMicRecognition.onerror = trMicRecognition.onend = null; trMicRecognition.stop(); } catch (eR) {}
+    trMicRecognition = null;
+  }
+  try { if (window.AndroidPrayer && typeof AndroidPrayer.stopSpeechInput === "function") AndroidPrayer.stopSpeechInput(); } catch (eA) {}
+}
+
 function trKey(e) { try { if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || e.keyCode === 10 || e.keyCode === 13)) { e.preventDefault(); trTranslate(true); } } catch (e2) {} }
 
 function trApplyDir() {
@@ -10305,9 +10426,17 @@ function trApplyDir() {
   trPhoneticsRefresh();
 }
 
-function trSetDir(s) { if (s === trState.src) return; trState.src = s; trState.dst = s === "ar" ? "en" : "ar"; trApplyDir(); }
+function trSetDir(s) {
+  if (s === trState.src) return;
+  trDocCancel();
+  trState.gen++; if (trState.busy) trSetBusy(false);
+  trState.src = s; trState.dst = s === "ar" ? "en" : "ar";
+  trApplyDir();
+}
 
 function trSwap() {
+  trDocCancel();
+  trState.gen++; if (trState.busy) trSetBusy(false);
   var t = trState.src; trState.src = trState.dst; trState.dst = t;
   var inp = el("trInput"), out = el("trOutput");
   // v26.51: خانة الناتج الفارغة تحمل النص الإرشادي «ستظهر الترجمة هنا…» — كان يُنقل إلى خانة الإدخال
@@ -10345,6 +10474,14 @@ function trCopyOut() {
   var t = trOutPlain() || "";
   if (!trClean(t)) return;
   var done = function () { trToast("✓ تم النسخ"); };
+  // WebView قديم لا يوفّر Clipboard API؛ استخدم جسر Android الأصلي عند توفره.
+  try {
+    if (window.AndroidPrayer && typeof AndroidPrayer.copyText === "function") {
+      AndroidPrayer.copyText(t);
+      done();
+      return;
+    }
+  } catch (eN) {}
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(t).then(done, function () { trCopyFallback(t, done); });
@@ -10378,6 +10515,8 @@ function trCopyFallback(t, done) {
 // (v26.19) استُبدل trSpeakFallback بمحرك v26.19 (trSpeakDev/trSpeakNet/trSpeakGiveUp)
 
 function trStopSpeak() {
+  // إبطال كل callbacks والمؤقتات القديمة قبل إيقاف الصوت؛ يمنعها من متابعة طابور جديد.
+  trState.spGen = (trState.spGen || 0) + 1;
   try { trState.queue = []; } catch (e) {}
   if (trState.cur) { try { trState.cur.pause(); trState.cur.src = ""; } catch (e) {} trState.cur = null; }
   try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch (e2) {}
@@ -10386,7 +10525,217 @@ function trStopSpeak() {
 
 function trSetSpeakUi(busy) { try { el("trSpeakStop").style.display = busy ? "inline-block" : "none"; } catch (e) {} }
 function trSpeakInput() { trSpeakText(el("trInput").value || "", trState.src); }
-function trSpeakOutput() { trSpeakText(trState.result || trOutPlain() || "", trState.dst); } // v26.30: نطق الترجمة فقط بلا المعاني
+function trSpeakOutput() { trSpeakText(trState.result || trOutPlain() || "", trState.dst); }
+
+function trSpeakText(text, lang) {
+  var t = trClean(text);
+  if (!t) { trToast("🔊 لا يوجد نص لنطقه — ترجم النص أولاً ثم اضغط «نطق»"); return; }
+  trStopSpeak();
+  var gen = trState.spGen, p = trSpeakPrefs();
+  var rep = parseInt(p.rep, 10) || 1;
+  if (rep > 3) rep = 3;
+  trState.spLang = lang;
+  trState.spMode = p.mode || "auto";
+  var chunks = trSplitChunks(t, 180), queue = [], r, c;
+  for (r = 0; r < rep; r++) { for (c = 0; c < chunks.length; c++) queue.push(chunks[c]); }
+  trState.queue = queue;
+  trSetSpeakUi(true);
+  trSpeakNext(gen);
+}
+// ===== محرك الناطق: كل callback مرتبط بجلسة واحدة (generation token) =====
+function trSpeakNext(gen) {
+  if (gen !== trState.spGen) return;
+  if (!trState.queue.length) { trSetSpeakUi(false); return; }
+  var part = trState.queue.shift();
+  if (trState.spMode === "net") { trSpeakNet(part, 0, gen); return; }
+  if (trState.spMode === "device") { trSpeakDev(part, false, gen); return; }
+  trSpeakCache(part, gen);
+}
+function mAudKey(lang, part) { return (lang || "en") + "|" + String(part || "").toLowerCase().substring(0, 80); }
+function trSpeakCache(part, gen) {
+  if (gen !== trState.spGen) return;
+  var lang = trState.spLang || "en", k = mAudKey(lang, part);
+  ddbGet("audio", k, function (e, b64) {
+    if (gen !== trState.spGen) return;
+    if (!e && b64) { trPlayB64(b64, gen); return; }
+    if (!trListVoices().length) { trSpeakNet(part, 0, gen); return; }
+    trSpeakDev(part, true, gen);
+  });
+}
+function trPlayB64(b64, gen) {
+  if (gen !== trState.spGen) return;
+  var a;
+  try { a = new Audio("data:audio/mpeg;base64," + b64); }
+  catch (e) { trSpeakNext(gen); return; }
+  trState.cur = a;
+  a.onended = function () { if (gen !== trState.spGen) return; trState.cur = null; trSpeakNext(gen); };
+  a.onerror = function () { if (gen !== trState.spGen) return; trState.cur = null; trSpeakNext(gen); };
+  try {
+    var pr = a.play();
+    if (pr && pr.catch) pr.catch(function () { if (gen !== trState.spGen) return; trState.cur = null; trSpeakNext(gen); });
+  } catch (eP) { if (gen === trState.spGen) { trState.cur = null; trSpeakNext(gen); } }
+}
+function trSpeakFailDev(part, allowNet, gen) {
+  if (gen !== trState.spGen) return;
+  if (trState.spMode === "device") { trSpeakGiveUp(gen); return; }
+  if (allowNet) { trSpeakNet(part, 0, gen); return; }
+  trSpeakGiveUp(gen);
+}
+function trSpeakDev(part, allowNet, gen) {
+  if (gen !== trState.spGen) return;
+  var started = false, finished = false;
+  try {
+    if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== "undefined") {
+      var u = new SpeechSynthesisUtterance(part);
+      u.lang = trState.spLang === "ar" ? "ar-SA" : "en-US";
+      var p = trSpeakPrefs();
+      u.rate = Math.min(1.5, Math.max(0.5, parseFloat(p.rate) || 1));
+      var want = trState.spLang === "ar" ? p.var : p.ven;
+      if (want) {
+        var vs = trListVoices(), i;
+        for (i = 0; i < vs.length; i++) {
+          if (vs[i].voiceURI === want) { u.voice = vs[i]; u.lang = vs[i].lang; break; }
+        }
+      }
+      u.onstart = function () { if (gen !== trState.spGen) return; started = true; };
+      u.onend = function () {
+        if (gen !== trState.spGen || finished) return;
+        finished = true;
+        if (!started) { trSpeakFailDev(part, allowNet, gen); return; }
+        trSpeakNext(gen);
+      };
+      u.onerror = function () {
+        if (gen !== trState.spGen || finished) return;
+        finished = true;
+        trSpeakFailDev(part, allowNet, gen);
+      };
+      window.speechSynthesis.speak(u);
+      try { window.speechSynthesis.resume(); } catch (eR) {}
+      setTimeout(function () {
+        if (gen !== trState.spGen || finished || started) return;
+        var spk = false;
+        try { spk = window.speechSynthesis.speaking || window.speechSynthesis.pending; } catch (eS) {}
+        if (!spk) {
+          finished = true;
+          try { window.speechSynthesis.cancel(); } catch (eC) {}
+          trSpeakFailDev(part, allowNet, gen);
+        }
+      }, 1100);
+      return;
+    }
+  } catch (e) {}
+  if (gen === trState.spGen) trSpeakFailDev(part, allowNet, gen);
+}
+function trSpeakAfterNet(part, gen) {
+  if (gen !== trState.spGen) return;
+  if (trState.spMode === "device") { trSpeakGiveUp(gen); return; }
+  var lang = trState.spLang || "en", k = mAudKey(lang, part);
+  ddbGet("audio", k, function (e, b64) {
+    if (gen !== trState.spGen) return;
+    if (!e && b64) { trPlayB64(b64, gen); return; }
+    trSpeakDev(part, false, gen);
+  });
+}
+function trSpeakNetUrl(part, idx) {
+  var lang = trState.spLang || "en", q = encodeURIComponent(part), p = trSpeakPrefs();
+  var rate = parseFloat(p.rate) || 1;
+  if (idx === 0) {
+    var u0 = "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=" + lang + "&q=" + q;
+    if (rate < 0.8) u0 += "&ttsspeed=0.24";
+    return u0;
+  }
+  if (idx === 1) return "https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=" + lang + "&q=" + q;
+  if (idx === 2 && lang !== "ar") return "https://api.streamelements.com/kappa/v2/speech?voice=" + (rate < 0.8 ? "Brian" : "Joanna") + "&text=" + q;
+  return "";
+}
+function trSpeakNet(part, idx, gen) {
+  if (gen !== trState.spGen) return;
+  if (idx == null) idx = 0;
+  var url = trSpeakNetUrl(part, idx);
+  if (!url) { trSpeakAfterNet(part, gen); return; }
+  var a, done = false, started = false;
+  var nextSrc = function () {
+    if (gen !== trState.spGen || done) return;
+    done = true;
+    try { a.pause(); } catch (eP1) {}
+    trSpeakNet(part, idx + 1, gen);
+  };
+  try { a = new Audio(url); }
+  catch (eA) { trSpeakNet(part, idx + 1, gen); return; }
+  trState.cur = a;
+  a.onplaying = function () { if (gen === trState.spGen) started = true; };
+  a.onended = function () { if (gen !== trState.spGen || done) return; done = true; trState.cur = null; trSpeakNext(gen); };
+  a.onerror = function () {
+    if (gen !== trState.spGen || done) return;
+    if (started) { done = true; trState.cur = null; trSpeakNext(gen); return; }
+    nextSrc();
+  };
+  try {
+    var pr = a.play();
+    if (pr && pr.catch) pr.catch(nextSrc);
+  } catch (eP) { nextSrc(); return; }
+  setTimeout(function () {
+    if (gen !== trState.spGen || done || started) return;
+    var alive = false;
+    try { alive = a.currentTime > 0 || a.readyState >= 2; } catch (eT) {}
+    if (!alive) nextSrc();
+  }, 7000);
+  try { if (String(part).length <= 80) trSpeakStash(trState.spLang, part); } catch (eS2) {}
+}
+function trSpeakStash(lang, part) { // v26.38: يخزَّن لفظ بشري حقيقي (Ogg base64 في IndexedDB من ويكيميديا — CORS مفتوح) — نطق الكلمة بعدها يعمل بلا إنترنت
+  if (lang !== "en" || !/^[A-Za-z][A-Za-z ']{0,30}$/.test(String(part))) return; // لفظ ويكي: كلمة إنكليزية قصيرة فقط — الفشل صامت والنطق الفوري يجري بالتوازي
+  var k = mAudKey(lang, part);
+  ddbGet("audio", k, function (e, v) {
+    if (e || v) return;
+    var file = "File:En-us-" + String(part).replace(/[^A-Za-z]/g, "") + ".ogg";
+    try { // طلب 1: API ويكيميديا (origin=* — CORS رسمي) لجلب رابط الملف المباشر — الـredirect المزدوج عبر Special:FilePath يفشل في XHR
+      var q = "https://commons.wikimedia.org/w/api.php?action=query&titles=" + encodeURIComponent(file) + "&prop=imageinfo&iiprop=url&format=json&origin=*";
+      var x1 = new XMLHttpRequest();
+      x1.open("GET", q, true);
+      x1.onload = function () {
+        if (x1.status !== 200) return;
+        var direct = "";
+        try {
+          var j = JSON.parse(x1.responseText), pg = j && j.query && j.query.pages, kk;
+          for (kk in pg) { if (pg.hasOwnProperty(kk) && pg[kk].imageinfo && pg[kk].imageinfo[0]) { direct = pg[kk].imageinfo[0].url || ""; break; } }
+        } catch (eJ) {}
+        if (!direct || direct.indexOf("upload.wikimedia.org") < 0) return;
+        try { // طلب 2: الملف المباشر من upload.wikimedia.org (ACAO:*)
+          var x2 = new XMLHttpRequest();
+          x2.open("GET", direct, true);
+          x2.responseType = "arraybuffer";
+          x2.onload = function () {
+            if (x2.status !== 200 || !x2.response || x2.response.byteLength < 2000) return;
+            try {
+              var u8 = new Uint8Array(x2.response), bin = "", i, CH = 8192;
+              for (i = 0; i < u8.length; i += CH) { bin += String.fromCharCode.apply(null, u8.subarray(i, Math.min(i + CH, u8.length))); }
+              if (!bin) return;
+              ddbGet("audio", k, function (e2, v2) {
+                if (!e2 && v2) return;
+                ddbPut("audio", k, btoa(bin));
+              });
+            } catch (eB) {}
+          };
+          x2.send();
+        } catch (eX2) {}
+      };
+      x1.send();
+    } catch (eX) {}
+  });
+}
+function trSpeakGiveUp(gen) {
+  if (gen !== trState.spGen) return;
+  trState.queue = [];
+  trSetSpeakUi(false);
+  var vs = 0;
+  try { vs = trListVoices().length; } catch (eV) {}
+  if (navigator.onLine === false) trToast("لا يوجد اتصال بالإنترنت ولا أصوات نطق مثبتة على الجهاز — اتصل بالإنترنت مرة واحدة وسيُخزَّن النطق على جهازك ليشتغل بعدها دون إنترنت");
+  else if (!vs) trToast("لا أصوات نطق على الجهاز وتعذّر الوصول لصوت الإنترنت الآن — تأكد من الاتصال وحاول مجدداً، وإن استمرت المشكلة افتح ⚙ خيارات الناطق واختر «صوت الإنترنت»");
+  else trToast("تعذّر تشغيل النطق — افتح ⚙ خيارات الناطق وجرّب مصدراً آخر (مثلاً «صوت الإنترنت»)");
+}
+
+// ===== استعادة محرك المترجم والقواميس بعد حذف غير مقصود في commit cddbc244 =====
+// استُعيدت كتلة المحرك من الحالة السابقة للحذف، مع إبقاء محرك النطق والميكروفون الحاليين كما هما.
 
 // ===== v26.19: القاموس المدمج — الجزء 1: الأساسيات (ضمائر، أسئلة، وقت، أرقام، عائلة، وظائف نحوية، صفات) =====
 var TR_DICT_P1 =
@@ -11184,7 +11533,7 @@ function trLightAr(s) {
 })();
 
 // ===== خرائط المعاني الكاملة (لوضع القاموس) + الطبقة المفتوحة — v26.20 =====
-var trAllA = {}, trAllE = {}, trOpenA = null, trOpenE = null, trOpenReady = false;
+var trAllA = {}, trAllAT = {}, trAllE = {}, trOpenA = null, trOpenE = null, trOpenReady = false;
 (function trBuildAll() {
   try {
     var arr = TR_DICT_STR.split(","), i, pr, a, e;
@@ -11193,6 +11542,12 @@ var trAllA = {}, trAllE = {}, trOpenA = null, trOpenE = null, trOpenReady = fals
       if (pr.length !== 2) continue;
       a = trNormAr(pr[0]); e = trNormEn(pr[1]);
       if (!a || !e) continue;
+      // احتفظ بتهجئة العربية الدقيقة أيضاً: trNormAr يدمج ة/ه وقد يخلط «كرة» مع «كره».
+      var at = trLightAr(pr[0]);
+      if (at) {
+        if (!trAllAT[at]) trAllAT[at] = [];
+        if (trAllAT[at].indexOf(e) === -1) trAllAT[at].push(e);
+      }
       if (!trAllA[a]) trAllA[a] = [];
       if (trAllA[a].indexOf(e) === -1) trAllA[a].push(e);
       if (!trAllE[e]) trAllE[e] = [];
@@ -11753,7 +12108,7 @@ function trTranslate(manual) {
   if (!inp) return;
   var q = trClean(inp.value || "");
   if (!q) { if (manual) { trOutReset(); trStatus("اكتب نصاً أولاً", true); } return; }
-  if (trState.busy) return;
+  var gen = ++trState.gen, srcLang = trState.src, dstLang = trState.dst;
   trSetBusy(true);
   trStatus("جارٍ الترجمة…");
   trFixClear();
@@ -11770,7 +12125,7 @@ function trTranslate(manual) {
     }
     var order = [trState.lastSrcIdx], i;
     for (i = 0; i < TR_SOURCES.length; i++) { if (i !== trState.lastSrcIdx) order.push(i); }
-    trTryChain(order, 0, q, off);
+    trTryChain(order, 0, q, off, gen, srcLang, dstLang);
     return;
   }
   if (off && off.full) { // بلا إنترنت: ترجمة القاموس المدمج الكاملة
@@ -11795,7 +12150,8 @@ function trTranslate(manual) {
   }
 }
 
-function trTryChain(order, pos, q, off) {
+function trTryChain(order, pos, q, off, g, srcLang, dstLang) {
+  if (g !== trState.gen) return;
   if (pos >= order.length) {
     trSetBusy(false);
     if (off) {
@@ -11810,10 +12166,9 @@ function trTryChain(order, pos, q, off) {
     return;
   }
   var s = TR_SOURCES[order[pos]];
-  var g = trState.gen; // v26.22: إلغاء النتيجة إن فُرّغت الخانة أثناء الترجمة
   trTranslateChunked(q, s, function (result) {
-    if (g !== trState.gen) { trSetBusy(false); return; }
-    if (!result || !trClean(result)) { trTryChain(order, pos + 1, q, off); return; }
+    if (g !== trState.gen) return;
+    if (!result || !trClean(result)) { trTryChain(order, pos + 1, q, off, g, srcLang, dstLang); return; }
     trState.lastSrcIdx = order[pos];
     trSetBusy(false);
     trShowResult(result);
@@ -11823,7 +12178,7 @@ function trTryChain(order, pos, q, off) {
     trAddOffer(q, result);
     trStatus("✓ استُشيرت " + (s.name === "mymemory" ? "MyMemory (بديل) — الشبكة الحالية تمنع ترجمة جوجل" : "ترجمة جوجل مباشرة"));
     trMaybeShowSyn(q, result, g); // v26.23: عرض المورد للكلمة المفردة
-  }, function () { if (g !== trState.gen) { trSetBusy(false); return; } trTryChain(order, pos + 1, q, off); });
+  }, function () { if (g !== trState.gen) return; trTryChain(order, pos + 1, q, off, g, srcLang, dstLang); }, srcLang, dstLang);
 }
 
 // ===== تفصيل كلمة بكلمة =====
@@ -11937,9 +12292,10 @@ function trDbFixApply() { // v26.32: استبدال فوري بضغطة واحد
   if (!trDbFix) return;
   var f = trDbFix;
   trUserLoad();
+  var before = trUserData.slice(0);
   if (!trUserUpsertFix(f.q, f.goog, f.d)) { trToast("قاموسك وصل 800 مدخل — احذف بعض الكلمات لتفعيل التصحيح"); return; }
   try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); }
-  catch (e) { trToast("تعذر الحفظ — ذاكرة الجهاز ممتلئة"); return; }
+  catch (e) { trUserData = before; trUserBuild(); trToast("تعذّر الحفظ — أُعيد القاموس إلى حالته السابقة"); return; }
   trDbFix = null;
   trUserBuild();
   trFixRenderAll();
@@ -12192,8 +12548,11 @@ function trDefLookup() { // v26.30: المعاني تُعرض داخل خانة 
   var lq = isAr ? trLightAr(q) : trNormEn(q);
   var nq = isAr ? trNormAr(q) : lq;
   trOpenEnsure();
-  var cands = [nq];
-  if (isAr) {
+  var exactAr = isAr ? trLightAr(q).replace(/[^\u0600-\u06FF0-9\s]/g, " ").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "") : "";
+  var hasExactAr = !!(isAr && trAllAT[exactAr]);
+  // عند وجود تطابق عربي دقيق لا نضيف المفتاح المدمج ة=ه، منعاً لخلط معاني كلمات مختلفة.
+  var cands = hasExactAr ? [exactAr] : [nq];
+  if (isAr && !hasExactAr) {
     var p, s2, b2;
     for (p = 0; p < TR_AR_PRE.length; p++) {
       if (nq.indexOf(TR_AR_PRE[p]) === 0 && nq.length > TR_AR_PRE[p].length + 1) {
@@ -12222,8 +12581,9 @@ function trDefLookup() { // v26.30: المعاني تُعرض داخل خانة 
     if (!k) continue;
     if (isAr) {
       if (trUserData.length && (trUAE[k] || trUAEph[k])) trDefPush(senses, seen, trUAE[k] || trUAEph[k], "user");
-      if (trAllA[k]) trDefPush(senses, seen, trAllA[k].join("/"), "base");
-      if (trOpenA[k]) trDefPush(senses, seen, trOpenA[k].join("/"), "open");
+      if (trAllAT[k]) trDefPush(senses, seen, trAllAT[k].join("/"), "base");
+      else if (!hasExactAr && trAllA[k]) trDefPush(senses, seen, trAllA[k].join("/"), "base");
+      if (!hasExactAr && trOpenA[k]) trDefPush(senses, seen, trOpenA[k].join("/"), "open");
     } else {
       if (trUserData.length && (trUEA[k] || trUEAph[k])) trDefPush(senses, seen, trUEA[k] || trUEAph[k], "user");
       if (trAllE[k]) trDefPush(senses, seen, trAllE[k].join("/"), "base");
@@ -12346,16 +12706,21 @@ function trDefSay(i) {
 
 // ===== السجل =====
 function trHistLoad() {
-  try { var h = JSON.parse(localStorage.getItem("trHistV1") || "[]"); return h || []; } catch (e) { return []; }
+  try {
+    var h = JSON.parse(localStorage.getItem("trHistV1") || "[]");
+    if (Object.prototype.toString.call(h) !== "[object Array]") return [];
+    return h.filter(function (it) { return it && typeof it.q === "string" && typeof it.r === "string" && (it.d === "ar>en" || it.d === "en>ar"); });
+  } catch (e) { return []; }
 }
 function trHistSave(q, r, dir, mode) {
   try {
     var h = trHistLoad();
-    if (h.length && h[0].q === q && h[0].r === r) return;
+    if (h.length && h[0].q === q && h[0].r === r && h[0].d === dir) return true;
     h.unshift({ q: q, r: r, d: dir, m: mode, t: Date.now() });
     if (h.length > 60) h.length = 60;
     localStorage.setItem("trHistV1", JSON.stringify(h));
-  } catch (e) {}
+    return true;
+  } catch (e) { return false; }
 }
 function trHistTime(ts) {
   try { var d = new Date(ts), h = d.getHours(), m = d.getMinutes(); return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m; } catch (e) { return ""; }
@@ -12376,7 +12741,10 @@ function trHistRender() {
 }
 function trHistOpen() { trHistRender(); el("trHistWin").classList.add("open"); }
 function trHistClose() { el("trHistWin").classList.remove("open"); }
-function trHistClear() { try { localStorage.removeItem("trHistV1"); } catch (e) {} trHistRender(); }
+function trHistClear() {
+  try { localStorage.removeItem("trHistV1"); trHistRender(); }
+  catch (e) { trToast("تعذّر مسح سجل الترجمات — لم تتغير البيانات المحفوظة"); trHistRender(); }
+}
 function trHistRestore(i) {
   var h = trHistLoad(), it = h[i];
   if (!it) return;
@@ -12391,10 +12759,11 @@ function trHistRestore(i) {
 }
 function trHistDel(ev, i) {
   try { ev.stopPropagation(); } catch (e) {}
-  var h = trHistLoad();
-  h.splice(i, 1);
-  try { localStorage.setItem("trHistV1", JSON.stringify(h)); } catch (e2) {}
-  trHistRender();
+  var h = trHistLoad(), next = h.slice(0);
+  if (i < 0 || i >= next.length) return;
+  next.splice(i, 1);
+  try { localStorage.setItem("trHistV1", JSON.stringify(next)); trHistRender(); }
+  catch (e2) { trToast("تعذّر حذف العنصر — لم يُحفظ التغيير"); trHistRender(); }
 }
 
 // ===== قاموسي ⭐ — كلمات أضافها المستخدم من ترجمات الإنترنت تعمل بلا إنترنت — v26.21 =====
@@ -12406,7 +12775,7 @@ function trUserLoad() {
 function trUserBuild() {
   trUAE = {}; trUAEph = {}; trUEA = {}; trUEAph = {};
   var i, it, a, b, la, na, ne;
-  function put(m, k, v) { if (k && v && !m[k]) m[k] = v; }
+  function put(m, k, v) { if (!k || !v) return; var old = m[k] ? String(m[k]).split(" / ") : [], j; for (j = 0; j < old.length; j++) if (old[j] === v) return; old.push(v); m[k] = old.join(" / "); }
   for (i = 0; i < trUserData.length; i++) {
     it = trUserData[i];
     if (!it || !it.x || !it.y) continue;
@@ -12511,8 +12880,10 @@ function trAddConfirm() {
       if (it && trUserSide(it.x) === trUserSide(x) && trUserSide(it.y) === trUserSide(y)) { dupe = i; break; }
     }
     if (dupe !== -1) { trToast("هذه الترجمة موجودة في قاموسك مسبقاً ⭐"); return; }
+    var beforeEdit = trUserData.slice(0);
     trUserData[idx] = { x: x, y: y, d: trUserData[idx].d, t: Date.now() };
-    try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); } catch (e) { trToast("تعذر الحفظ — ذاكرة الجهاز ممتلئة"); return; }
+    try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); }
+    catch (e) { trUserData = beforeEdit; trUserBuild(); trToast("تعذّر الحفظ — أُعيد المدخل إلى حالته السابقة"); return; }
     trAddEdit = -1;
     trAddHide();
     trAddClose();
@@ -12525,13 +12896,15 @@ function trAddConfirm() {
   }
   if (!trAddData) { trAddClose(); return; }
   if (trUserHas(x, y)) { trAddHide(); trAddClose(); trToast("هذه الترجمة موجودة في قاموسك مسبقاً ⭐"); return; }
-  if (trAddData.fx) { // v26.32: حفظ تصحيح القاعدة — استبدال مدخل الكلمة نفسها إن وجد
+  var beforeAdd = trUserData.slice(0);
+  if (trAddData.fx) {
     if (!trUserUpsertFix(x, y, trAddData.d)) { trToast("قاموسك وصل 800 مدخل — احذف بعض الكلمات من «⭐ قاموسي»"); return; }
   } else {
     if (trUserData.length >= 800) { trToast("قاموسك وصل 800 مدخل — احذف بعض الكلمات من «⭐ قاموسي»"); return; }
     trUserData.push({ x: x, y: y, d: trAddData.d, t: Date.now() });
   }
-  try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); } catch (e) { trUserData.pop(); trToast("تعذر الحفظ — ذاكرة الجهاز ممتلئة"); return; }
+  try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); }
+  catch (e) { trUserData = beforeAdd; trUserBuild(); trToast("تعذّر الحفظ — أُعيد القاموس إلى حالته السابقة"); return; }
   trUserBuild();
   trAddHide();
   trAddClose();
@@ -12577,24 +12950,21 @@ function trUserRender() {
 function trUserDel(i) {
   trUserLoad();
   if (!trUserData[i]) return;
-  var w = trUserData[i].x;
+  var before = trUserData.slice(0), w = trUserData[i].x;
   trUserData.splice(i, 1);
-  try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); } catch (e) {}
-  trUserBuild();
-  trUserRender();
-  trToast("حُذفت «" + w + "» من قاموسك");
+  try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); }
+  catch (e) { trUserData = before; trUserBuild(); trUserRender(); trToast("تعذّر الحذف — لم تتغير بيانات قاموسك المحفوظة"); return; }
+  trUserBuild(); trUserRender(); trToast("حُذفت «" + w + "» من قاموسك");
 }
 function trUserClearAll() {
   trUserLoad();
   if (!trUserData.length) return;
-  var ok = false;
-  try { ok = confirm("حذف كل كلمات قاموسي (" + trUserData.length + " مدخل)؟"); } catch (e) { ok = true; }
+  var ok = false, before = trUserData.slice(0);
+  try { ok = confirm("حذف كل كلمات قاموسي (" + trUserData.length + " مدخل)؟"); } catch (e) { ok = false; }
   if (!ok) return;
-  trUserData = [];
-  try { localStorage.removeItem("trUserDictV1"); } catch (e2) {}
-  trUserBuild();
-  trUserRender();
-  trToast("تم تفريغ قاموسي ⭐");
+  try { localStorage.removeItem("trUserDictV1"); }
+  catch (e2) { trUserData = before; trUserBuild(); trUserRender(); trToast("تعذّر تفريغ القاموس — بقيت البيانات المحفوظة كما هي"); return; }
+  trUserData = []; trUserBuild(); trUserRender(); trToast("تم تفريغ قاموسي ⭐");
 }
 function trUserCopyFixes() { // v26.32: نسخ تصحيحات جوجل المحفوظة لتثبيتها في قاعدة التطبيق المصدرية
   trUserLoad();
@@ -12730,264 +13100,6 @@ function trOutPlain() { // v26.30: النسخ يشمل الترجمة + المع
 }
 
 // ===== v26.23: الإدخال الصوتي 🎤 — Web Speech في المتصفح + جسر AndroidPrayer في APK =====
-
-// ===== v26.33: ذبذبات المايك الحية — للتأكد من عمل الميكروفون عند الضغط على زر الصوت =====
-var TR_WAVE_N = 26, trWaveHist = [], trWaveTimer = null, trWaveLvl = 0, trWavePeakSeen = false, trWaveFake = false, trWaveFakeT = 0, trWaveDataSeen = false, trWaveShownAt = 0; // v26.34: تتبع وصول مستويات حية + زمن بدء العرض
-var trWaveStream = null, trWaveCtx = null, trWaveProc = null, trWaveSrcNode = null, trWaveGain = null;
-function trWaveBuild() {
-  var b = el("trWaveBars");
-  if (!b || b.firstChild) return;
-  for (var i = 0; i < TR_WAVE_N; i++) { var s = document.createElement("span"); s.style.height = "6px"; b.appendChild(s); }
-}
-function trWaveShow(on) {
-  var w = el("trWave");
-  if (!w) return;
-  if (on) {
-    trWaveBuild(); trWaveHist = []; trWaveLvl = 0; trWavePeakSeen = false; trWaveFake = false; trWaveDataSeen = false; trWaveShownAt = Date.now(); // v26.34
-    for (var i2 = 0; i2 < TR_WAVE_N; i2++) trWaveHist.push(0);
-    w.className = "tr-wave on";
-    var t = el("trWaveTxt");
-    if (t) t.textContent = "🎤 يستمع… تحدث الآن — الذبذبات المتحركة تعني أن المايك يعمل";
-    if (trWaveTimer) clearInterval(trWaveTimer);
-    trWaveTimer = setInterval(trWaveTick, 110);
-  } else {
-    w.className = "tr-wave";
-    trWaveFake = false;
-    if (trWaveTimer) { clearInterval(trWaveTimer); trWaveTimer = null; }
-    trWaveStopAudio();
-  }
-}
-function trWaveTick() {
-  var i, h = trWaveHist;
-  if (trWaveFake) { trWaveFakeT += 0.42; trWaveLvl = 0.28 + 0.34 * Math.abs(Math.sin(trWaveFakeT)) + 0.16 * Math.random(); }
-  else { trWaveLvl *= 0.78; if (trWaveLvl < 0.015) trWaveLvl = 0; }
-  h.push(trWaveLvl);
-  if (h.length > TR_WAVE_N) h.shift();
-  var b = el("trWaveBars");
-  if (b) {
-    var sp = b.getElementsByTagName("span");
-    for (i = 0; i < sp.length && i < h.length; i++) {
-      var v = h[h.length - 1 - i];
-      sp[i].style.height = (6 + Math.round(v * 32)) + "px";
-    }
-  }
-  if (trWaveLvl > 0.13) trWavePeakSeen = true;
-  var w2 = el("trWave"), t = el("trWaveTxt");
-  if (trWavePeakSeen && w2) w2.className = "tr-wave on peak";
-  if (t) {
-    if (trWavePeakSeen) t.textContent = "✓ المايك يعمل — أسمع صوتك بوضوح";
-    else if (!trWaveDataSeen && !trWaveFake && trWaveShownAt && (Date.now() - trWaveShownAt) > 6000) t.textContent = "🎤 يستمع… لم تصل مستويات صوت من هذا الجهاز — ثبّت آخر APK (v26.34 أو أحدث) لعرض الذبذبات الحية";
-    else t.textContent = "🎤 يستمع… تحدث الآن — الذبذبات المتحركة تعني أن المايك يعمل";
-  }
-}
-function trWavePush(l) {
-  var v = parseFloat(l);
-  if (isNaN(v)) return;
-  if (v < 0) v = 0;
-  if (v > 1) v = 1;
-  trWaveFake = false;
-  if (v > 0.03) trWaveDataSeen = true; // v26.34: وصلت مستويات حية (جسر/تحليل مباشر)
-  if (v > trWaveLvl) trWaveLvl = v;
-}
-function trWaveFakeOn() { trWaveFake = true; } // بدأ كلام فعلاً (حدث/جسر) حتى تصل مستويات حقيقية
-function trWaveStartAudio() { // الويب: تحليل مباشر لصوت المايك — بلا إعادة صوت للسماعة
-  try {
-    var opts = { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } };
-    var ok = function (stream) {
-      try {
-        trWaveStream = stream;
-        var AC = window.AudioContext || window.webkitAudioContext;
-        if (!AC) return;
-        trWaveCtx = new AC();
-        trWaveSrcNode = trWaveCtx.createMediaStreamSource(stream);
-        trWaveProc = trWaveCtx.createScriptProcessor(1024, 1, 1);
-        trWaveProc.onaudioprocess = function (ev) {
-          try {
-            var inp = ev.inputBuffer.getChannelData(0), i, sum = 0, n = 0;
-            for (i = 0; i < inp.length; i += 4) { sum += inp[i] * inp[i]; n++; }
-            var rms = Math.sqrt(sum / (n || 1));
-            trWavePush(rms * 7);
-          } catch (eA) {}
-        };
-        trWaveGain = trWaveCtx.createGain();
-        trWaveGain.gain.value = 0; // كتم تام — التحليل فقط بلا إخراج
-        trWaveSrcNode.connect(trWaveProc);
-        trWaveProc.connect(trWaveGain);
-        trWaveGain.connect(trWaveCtx.destination);
-      } catch (eC) {}
-    };
-    var fail = function () {};
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) { navigator.mediaDevices.getUserMedia(opts).then(ok, fail); return; }
-    var g = navigator.getUserMedia || navigator.webkitGetUserMedia || navigator.mozGetUserMedia;
-    if (g) g.call(navigator, opts, ok, fail);
-  } catch (e) {}
-}
-function trWaveStopAudio() {
-  try { if (trWaveProc) { trWaveProc.onaudioprocess = null; trWaveProc.disconnect(); } } catch (e) {}
-  try { if (trWaveSrcNode) trWaveSrcNode.disconnect(); } catch (e2) {}
-  try { if (trWaveGain) trWaveGain.disconnect(); } catch (e3) {}
-  try { if (trWaveCtx) trWaveCtx.close(); } catch (e4) {}
-  try { if (trWaveStream && trWaveStream.getTracks) { var ts = trWaveStream.getTracks(), i; for (i = 0; i < ts.length; i++) ts[i].stop(); } } catch (e5) {}
-  trWaveStream = null; trWaveCtx = null; trWaveProc = null; trWaveSrcNode = null; trWaveGain = null;
-}
-var trMicRec = null, trMicOn = false, trMicBase = "", trMicLi = 0;
-function trMicLangs() { // v26.39: سلسلة لغات بديلة — بعض أجهزة جوجل القديمة لا تملك حزمة ar-SA لكن فيها ar-EG أو العربي العام
-  return trState.src === "ar" ? ["ar-SA", "ar-EG", "ar"] : ["en-US", "en-GB"];
-}
-function trMicLang() { var L = trMicLangs(); return (trMicLi > 0 && trMicLi < L.length) ? L[trMicLi] : L[0]; }
-function trMicSetUi(on) {
-  var b = el("trMicBtn");
-  if (!b) return;
-  b.className = "tr-act" + (on ? " rec" : "");
-  b.textContent = on ? "⏹ إيقاف الصوت" : "🎤 صوت";
-}
-function trMicApply(txt) {
-  var inp = el("trInput");
-  var v = (trMicBase ? trMicBase + " " : "") + (txt || "");
-  if (v.length > TR_MAX) v = v.substring(0, TR_MAX);
-  inp.value = v;
-  el("trCount").textContent = inp.value.length + " / " + TR_MAX;
-}
-function trMicToggle() {
-  if (trMicOn) { trMicStop(); return; }
-  trMicLi = 0; // v26.39: بدء سلسلة اللغات من الأول
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (SR) { trMicWeb(SR); return; }
-  try {
-    if (window.AndroidPrayer && AndroidPrayer.startSpeechInput) {
-      trMicBase = trClean(el("trInput").value || "");
-      trMicOn = true; trMicSetUi(true);
-      try { trWaveShow(true); } catch (eW7) {} // v26.33: الذبذبات — مستويات حية من الجسر الأصلي
-      AndroidPrayer.startSpeechInput(trMicLang(), "trMicBridge");
-      return;
-    }
-  } catch (eB) {}
-  showRescueModal({ icon: "🎤", title: "الإدخال الصوتي غير مدعوم في هذه النسخة", body: RESCUE_VOICE_MSG }); // v26.26: بطاقة إنقاذ (تنزيل APK / نسخ الرابط) بدل توست بلا مخرج
-}
-function trMicWeb(SR) {
-  // v26.49 [جذري — إصلاح «زر صوت لا يعمل على الكومبيوتر والموبايل»]: كان المسار يبدأ بـ«تسخين» المايك عبر getUserMedia قبل التعرف:
-  //   (أ) كروم يحجب المايك داخل الملفات المحلية (file://) فتُفشل الخطوة الأولى وتُهمل بقية المسار عند بعض الإصدارات،
-  //   (ب) نوافذ إذن مزدوجة (واحدة من getUserMedia وأخرى من محرك التعرف) تُربك المستخدم فيرفض،
-  //   (ج) على بعض الويبفيو القديم getUserMedia نفسه غير موجود فيتوقف كل شيء بصمت.
-  // الآن: التعرف يبدأ مباشرة بكلمة واحدة من كروم/الويبفيو نفسه (هو يطلب الإذن بنفسه)، والمايك الإضافي للذبذبات فقط ولا يعطّل شيئاً.
-  try { trMicCheckMic(); } catch (eC) {}
-  trMicWebStart(SR);
-}
-function trMicCheckMic() { // v26.49: فحص وجود مايك أصلاً — رسالة فورية بدل انتظار خطأ غامض
-  try {
-    if (navigator.mediaDevices && navigator.mediaDevices.enumerateDevices) {
-      navigator.mediaDevices.enumerateDevices().then(function (ds) {
-        var mics = 0, i;
-        for (i = 0; i < ds.length; i++) if (ds[i] && ds[i].kind === "audioinput") mics++;
-        if (!mics) trToast("🎤 لا يوجد مايكروفون موصول بهذا الجهاز — وصّل مايك أو استخدم جهازاً آخر");
-      }).catch(function () {});
-    }
-  } catch (eE) {}
-}
-function trMicWebStart(SR) {
-  try {
-    var r = new SR();
-    trMicRec = r; trMicOn = true; trMicSetUi(true);
-    trMicBase = trClean(el("trInput").value || "");
-    r.lang = trMicLang(); r.continuous = true; r.interimResults = true; r.maxAlternatives = 3; // v26.39: البدائل الثلاثة تُستخدم إن كانت الأولى فارغة
-    var fin = "", live = "", _wd = null, heard = false; // v26.39: هل سمع المايك أي صوت؟
-    var _wdArm = function () { // v26.28: مراقب الصمت — لا نتيجة خلال 9 ثوانٍ = رسالة واضحة بدل انتظار أبدي بلا صوت
-      if (_wd) clearTimeout(_wd);
-      _wd = setTimeout(function () {
-        _wd = null;
-        try { trMicOn = false; trMicSetUi(false); try { r.stop(); } catch (eW1) {} try { trWaveShow(false); } catch (eW3) {} trToast(heard ? "🎤 أسمع صوتاً لكن لم أتعرف على كلام واضح — اقترب من المايك وتكلم بوضوح، وإن كنت تتكلم العربية فثبّت الصوت العربي من إعدادات جوجل (اللغة والإدخال) وحدّث تطبيق Google" : "🎤 لم أسمع أي صوت — اقترب من المايك وتأكد أنه غير مكتوم ثم أعد المحاولة"); } catch (eW2) {}
-      }, 9000);
-    };
-    r.onresult = function (ev) {
-      if (_wd) { clearTimeout(_wd); _wd = null; }
-      var ft = "", it = "", i, ai;
-      for (i = ev.resultIndex; i < ev.results.length; i++) {
-        if (ev.results[i].isFinal) { // v26.39: إن كانت النتيجة الأولى فارغة جرّب البدائل
-          var bt = "";
-          for (ai = 0; ai < ev.results[i].length && ai < 3; ai++) { if (ev.results[i][ai].transcript) { bt = ev.results[i][ai].transcript; break; } }
-          ft += bt;
-        }
-        else it += ev.results[i][0].transcript;
-      }
-      if (ft) fin = fin ? fin + " " + ft : ft;
-      live = it;
-      trMicApply((fin ? fin + " " : "") + live);
-      try { trWavePush(0.55); } catch (eW4) {} // v26.33: نبضة ذبذبة عند كل نتيجة
-    };
-    r.onerror = function (ev) {
-      if (_wd) { clearTimeout(_wd); _wd = null; }
-      trMicOn = false; trMicSetUi(false);
-      try { trWaveShow(false); } catch (eW6) {} // v26.33
-      if (ev.error === "language-not-supported" && trMicLi < trMicLangs().length - 1) { // v26.39: حزمة اللغة غير موجودة — جرّب العربية البديلة التالية تلقائياً
-        trMicLi++;
-        trMicOn = false; trMicSetUi(false);
-        try { trWaveShow(false); } catch (eL1) {}
-        trMicRec = null;
-        trMicWebStart(SR);
-        return;
-      }
-      var m = { "not-allowed": "🎤 اسمح بالوصول للمايكروفون من إعدادات المتصفح (أيقونة القفل بجانب العنوان ← المايكروفون ← السماح ثم أعد المحاولة)", "no-speech": "🎤 لم ألتقط كلاماً — حاول مجدداً", "network": "🎤 خدمة التعرف الصوتي لا تردّ — قد تكون محجوبة على شبكتك؛ جرّب شبكة أخرى أو استخدم إدخال الكاميرا «📷 تصوير»", "audio-capture": "🎤 لم أجد مايكروفوناً على هذا الجهاز", "service-not-allowed": "__RESCUE__", "aborted": null }[ev.error];
-      if ((ev.error === "not-allowed" || ev.error === "service-not-allowed") && String(location.protocol) === "file:") { // v26.49: حالة فتح الملف محلياً
-        trToast("🎤 كروم يمنع المايك داخل الملفات المحلية — افتح التطبيق من رابطه المباشر (زر التحديث أعلى التطبيق يعرض الرابط) ثم اضغط 🎤 صوت");
-        return;
-      }
-      if (m === "__RESCUE__") { // v26.26: حالة مستعصية — محرك التعرف محظور/غائب في هذا الويبفيو القديم
-        showRescueModal({ icon: "🎤", title: "الإدخال الصوتي غير مدعوم في هذا الجهاز", body: RESCUE_VOICE_MSG });
-        return;
-      }
-      if (m) trToast(m);
-    };
-    r.onend = function () {
-      if (_wd) { clearTimeout(_wd); _wd = null; }
-      var was = trMicOn;
-      trMicOn = false; trMicSetUi(false);
-      try { trWaveShow(false); } catch (eW5) {} // v26.33
-      if (was && trClean(el("trInput").value)) trOnInput(); // ترجمة تلقائية لما أُدخل صوتياً
-    };
-    r.onsoundstart = function () { trWaveFakeOn(); heard = true; }; // v26.33 + v26.39: علّم أن المايك يسمع شيئاً
-    r.onspeechstart = function () { trWaveFakeOn(); trWavePush(0.5); heard = true; }; // v26.33
-    r.onsoundend = function () { trWaveFake = false; }; // v26.33
-    r.start(); _wdArm(); // v26.28: بدء مراقب الصمت مع أول بدء
-    try { trWaveShow(true); trWaveStartAudio(); } catch (eW0) {} // v26.33: شريط الذبذبات + تحليل صوتي مباشر
-  } catch (e) { trMicOn = false; trMicSetUi(false); try { trWaveShow(false); } catch (eW9) {} trToast("🎤 تعذر بدء الإدخال الصوتي — حدّث APK إلى أحدث إصدار أو افتح التطبيق بمتصفح كروم محدّث"); }
-}
-function trMicStop() {
-  var was = trMicOn;
-  try { if (trMicRec) { trMicRec.stop(); trMicRec = null; } } catch (e) {}
-  try { if (window.AndroidPrayer && AndroidPrayer.stopSpeechInput) AndroidPrayer.stopSpeechInput(); } catch (e2) {}
-  if (trMicOn) { trMicOn = false; trMicSetUi(false); }
-  try { trWaveShow(false); } catch (e3) {} // v26.33: إخفاء الذبذبات
-  // v26.51: الإيقاف بلمسة المستخدم = نهاية الإملاء — الترجمة تبدأ فوراً بدون ضغط «ترجمة».
-  // (كان onend يفحص trMicOn وقد صار false قبل وصوله فلا يترجم أبداً عند الإيقاف اليدوي)
-  try {
-    var win = el("translatorWin");
-    if (was && (!win || win.classList.contains("open")) && trClean(el("trInput").value)) trOnInput();
-  } catch (e4) {}
-}
-function trMicBridge(json) { // كولباك جسر الأندرويد
-  try {
-    var d = JSON.parse(json), inp;
-    if (d.type === "partial") {
-      trMicApply(d.text);
-    } else if (d.type === "final") {
-      trMicOn = false; trMicSetUi(false);
-      try { trWaveShow(false); } catch (eB1) {} // v26.33
-      trMicApply(d.text);
-      if (trClean(el("trInput").value)) trOnInput();
-    } else if (d.type === "error") {
-      trMicOn = false; trMicSetUi(false);
-      try { trWaveShow(false); } catch (eB2) {} // v26.33
-      trToast("🎤 " + (d.text || "تعذر الإدخال الصوتي"));
-    } else if (d.type === "level") { // v26.33: مستوى صوت حي من الجسر (RMS من onRmsChanged)
-      var lv = parseFloat(d.v);
-      if (isNaN(lv)) lv = 0;
-      lv = Math.min(1, Math.max(0, (lv - 0.5) / 8));
-      trWavePush(Math.sqrt(lv));
-    } else if (d.type === "speech") { // v26.33: بدأ كلام فعلاً
-      trWaveFakeOn();
-    }
-  } catch (e) {}
-}
 
 // ===== v26.39: قاعدة بيانات واحدة بلا أقسام — كل المصادر تُبحث دفعة واحدة والنتائج داخل خانة المترجم =====
 // البيانات في مستودع منفصل (prayer-times-data) لا يؤثر على حجم مستودعات التطبيق:
@@ -13804,205 +13916,6 @@ try {
   else if (window.speechSynthesis) speechSynthesis.onvoiceschanged = trFillVoiceSelects;
 } catch (e) {}
 
-function trSpeakText(text, lang) {
-  var t = trClean(text);
-  if (!t) { trToast("🔊 لا يوجد نص لنطقه — ترجم النص أولاً ثم اضغط «نطق»"); return; }
-  trStopSpeak();
-  var p = trSpeakPrefs();
-  var rep = parseInt(p.rep, 10) || 1;
-  if (rep > 3) rep = 3;
-  trState.spLang = lang;
-  trState.spMode = p.mode || "auto";
-  var chunks = trSplitChunks(t, 180), queue = [], r, c;
-  for (r = 0; r < rep; r++) { for (c = 0; c < chunks.length; c++) queue.push(chunks[c]); }
-  trState.queue = queue;
-  trSetSpeakUi(true);
-  trSpeakNext();
-}
-// ===== v26.38: محرك الناطق الجذري — الخلل القديم: صوت الجهاز بلا أصوات كان يسكت فوراً ولا يصل للإنترنت أبداً =====
-// التسلسل في «تلقائي»: كاش صوتي محلي (IndexedDB — يعمل بلا إنترنت) ← صوت الجهاز مع مراقب فشل 1.1 ثانية
-// ← صوت الإنترنت (نطق بشري) ← كل نطق إنترنت يُخزَّن تلقائياً على الجهاز فيشتغل بعدها دون إنترنت
-function trSpeakNext() {
-  if (!trState.queue.length) { trSetSpeakUi(false); return; }
-  var part = trState.queue.shift();
-  if (trState.spMode === "net") { trSpeakNet(part); return; }
-  if (trState.spMode === "device") { trSpeakDev(part, false); return; }
-  trSpeakCache(part); // تلقائي: الكاش المحلي أولاً — يعمل بلا إنترنت
-}
-function mAudKey(lang, part) { return (lang || "en") + "|" + String(part || "").toLowerCase().substring(0, 80); }
-function trSpeakCache(part) {
-  var lang = trState.spLang || "en", k = mAudKey(lang, part);
-  ddbGet("audio", k, function (e, b64) {
-    if (!e && b64) { trPlayB64(b64); return; }
-    if (!trListVoices().length) { trSpeakNet(part); return; } // v26.45: لا أصوات نطق على الجهاز — صوت الإنترنت فوراً داخل نافذة لمسة المستخدم بدل انتظار مراقب الصمت 1.1 ثانية
-    trSpeakDev(part, true);
-  });
-}
-function trPlayB64(b64) { // تشغيل صوت مخزَّن — data URI يعمل على Chromium 37 بلا شبكة إطلاقاً
-  var a;
-  try { a = new Audio("data:audio/mpeg;base64," + b64); } catch (e) { trSpeakNext(); return; }
-  trState.cur = a;
-  a.onended = function () { trState.cur = null; trSpeakNext(); };
-  a.onerror = function () { trState.cur = null; trSpeakNext(); };
-  try {
-    var pr = a.play();
-    if (pr && pr.catch) pr.catch(function () { trState.cur = null; trSpeakNext(); });
-  } catch (eP) { trState.cur = null; trSpeakNext(); }
-}
-function trSpeakFailDev(part, allowNet) { // فشل صوت الجهاز — انتقال تلقائي بدل الصمت
-  if (trState.spMode === "device") {
-    trSpeakGiveUp();
-    return;
-  }
-  if (allowNet) { trSpeakNet(part); return; }
-  trSpeakGiveUp();
-}
-function trSpeakDev(part, allowNet) {
-  var started = false, finished = false;
-  try {
-    if (window.speechSynthesis && typeof SpeechSynthesisUtterance !== "undefined") {
-      var u = new SpeechSynthesisUtterance(part);
-      u.lang = trState.spLang === "ar" ? "ar-SA" : "en-US";
-      var p = trSpeakPrefs();
-      u.rate = Math.min(1.5, Math.max(0.5, parseFloat(p.rate) || 1));
-      var want = trState.spLang === "ar" ? p.var : p.ven;
-      if (want) {
-        var vs = trListVoices(), i;
-        for (i = 0; i < vs.length; i++) {
-          if (vs[i].voiceURI === want) { u.voice = vs[i]; u.lang = vs[i].lang; break; }
-        }
-      }
-      u.onstart = function () { started = true; };
-      u.onend = function () { // نهاية فورية بلا بدء = لا أصوات مثبتة — يُعامل كفشل لا كنجاح صامت
-        if (finished) return;
-        finished = true;
-        if (!started) { trSpeakFailDev(part, allowNet); return; }
-        trSpeakNext();
-      };
-      u.onerror = function () {
-        if (finished) return;
-        finished = true;
-        trSpeakFailDev(part, allowNet);
-      };
-      window.speechSynthesis.speak(u);
-      try { window.speechSynthesis.resume(); } catch (eR) {} // v26.45: بعض متصفحات كروميوم تبدأ الناطق موقوفاً بعد cancel — resume يمنع الصمت
-      setTimeout(function () { // مراقب الصمت — لم يبدأ خلال 1.1 ثانية = الجهاز لا يملك نطقاً
-        if (finished || started) return;
-        var spk = false;
-        try { spk = window.speechSynthesis.speaking || window.speechSynthesis.pending; } catch (eS) {}
-        if (!spk) {
-          finished = true;
-          try { window.speechSynthesis.cancel(); } catch (eC) {}
-          trSpeakFailDev(part, allowNet);
-        }
-      }, 1100);
-      return;
-    }
-  } catch (e) {}
-  trSpeakFailDev(part, allowNet);
-}
-function trSpeakAfterNet(part) { // فشل صوت الإنترنت — محاولة الكاش ثم الجهاز بلا عودة للشبكة (لا حلقة)
-  if (trState.spMode === "device") { trSpeakGiveUp(); return; }
-  var lang = trState.spLang || "en", k = mAudKey(lang, part);
-  ddbGet("audio", k, function (e, b64) {
-    if (!e && b64) { trPlayB64(b64); return; }
-    trSpeakDev(part, false);
-  });
-}
-function trSpeakNetUrl(part, idx) { // v26.45: مصادر نطق بشري متعددة — فشل/حجب مصدر ينتقل تلقائياً للتالي بدل الصمت
-  var lang = trState.spLang || "en", q = encodeURIComponent(part), p = trSpeakPrefs();
-  var rate = parseFloat(p.rate) || 1;
-  if (idx === 0) {
-    var u0 = "https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=" + lang + "&q=" + q;
-    if (rate < 0.8) u0 += "&ttsspeed=0.24";
-    return u0;
-  }
-  if (idx === 1) return "https://translate.googleapis.com/translate_tts?ie=UTF-8&client=tw-ob&tl=" + lang + "&q=" + q; // v26.45: مرآة translate.googleapis.com — نفس الخدمة عبر نطاق آخر إن حُجب/تعطل الأول
-  if (idx === 2 && lang !== "ar") return "https://api.streamelements.com/kappa/v2/speech?voice=" + (rate < 0.8 ? "Brian" : "Joanna") + "&text=" + q; // إنكليزية فقط — الصوت العربي Zeina أُغلق (401)
-  return "";
-}
-function trSpeakNet(part, idx) {
-  if (idx == null) idx = 0;
-  var url = trSpeakNetUrl(part, idx);
-  if (!url) { trSpeakAfterNet(part); return; }
-  var a, done = false, started = false;
-  var nextSrc = function () { // فشل المصدر الحالي — جرّب المصدر التالي
-    if (done) return;
-    done = true;
-    try { a.pause(); } catch (eP1) {}
-    trSpeakNet(part, idx + 1);
-  };
-  try { a = new Audio(url); } catch (eA) { trSpeakNet(part, idx + 1); return; }
-  trState.cur = a;
-  a.onplaying = function () { started = true; };
-  a.onended = function () { if (done) return; done = true; trState.cur = null; trSpeakNext(); };
-  a.onerror = function () { // لم يبدأ = مصدر فاشل → التالي؛ انقطع أثناء التشغيل = اعتبره منتهياً وأكمل الطابور
-    if (done) return;
-    if (started) { done = true; trState.cur = null; trSpeakNext(); return; }
-    nextSrc();
-  };
-  try {
-    var pr = a.play();
-    if (pr && pr.catch) pr.catch(nextSrc);
-  } catch (eP) { nextSrc(); return; }
-  setTimeout(function () { // v26.45 مراقب التعليق: بعض الأعطال (حجب/شبكة ميتة) لا تُطلق onerror أبداً فيسكت الناطق — إن لم يبدأ الصوت خلال 7 ثوانٍ انتقل للمصدر التالي
-    if (done || started) return;
-    var alive = false;
-    try { alive = a.currentTime > 0 || a.readyState >= 2; } catch (eT) {}
-    if (!alive) nextSrc();
-  }, 7000);
-  try { if (String(part).length <= 80) trSpeakStash(trState.spLang, part); } catch (eS2) {} // تخزين خلفي للعمل دون إنترنت لاحقاً
-}
-function trSpeakStash(lang, part) { // v26.38: يخزَّن لفظ بشري حقيقي (Ogg base64 في IndexedDB من ويكيميديا — CORS مفتوح) — نطق الكلمة بعدها يعمل بلا إنترنت
-  if (lang !== "en" || !/^[A-Za-z][A-Za-z ']{0,30}$/.test(String(part))) return; // لفظ ويكي: كلمة إنكليزية قصيرة فقط — الفشل صامت والنطق الفوري يجري بالتوازي
-  var k = mAudKey(lang, part);
-  ddbGet("audio", k, function (e, v) {
-    if (e || v) return;
-    var file = "File:En-us-" + String(part).replace(/[^A-Za-z]/g, "") + ".ogg";
-    try { // طلب 1: API ويكيميديا (origin=* — CORS رسمي) لجلب رابط الملف المباشر — الـredirect المزدوج عبر Special:FilePath يفشل في XHR
-      var q = "https://commons.wikimedia.org/w/api.php?action=query&titles=" + encodeURIComponent(file) + "&prop=imageinfo&iiprop=url&format=json&origin=*";
-      var x1 = new XMLHttpRequest();
-      x1.open("GET", q, true);
-      x1.onload = function () {
-        if (x1.status !== 200) return;
-        var direct = "";
-        try {
-          var j = JSON.parse(x1.responseText), pg = j && j.query && j.query.pages, kk;
-          for (kk in pg) { if (pg.hasOwnProperty(kk) && pg[kk].imageinfo && pg[kk].imageinfo[0]) { direct = pg[kk].imageinfo[0].url || ""; break; } }
-        } catch (eJ) {}
-        if (!direct || direct.indexOf("upload.wikimedia.org") < 0) return;
-        try { // طلب 2: الملف المباشر من upload.wikimedia.org (ACAO:*)
-          var x2 = new XMLHttpRequest();
-          x2.open("GET", direct, true);
-          x2.responseType = "arraybuffer";
-          x2.onload = function () {
-            if (x2.status !== 200 || !x2.response || x2.response.byteLength < 2000) return;
-            try {
-              var u8 = new Uint8Array(x2.response), bin = "", i, CH = 8192;
-              for (i = 0; i < u8.length; i += CH) { bin += String.fromCharCode.apply(null, u8.subarray(i, Math.min(i + CH, u8.length))); }
-              if (!bin) return;
-              ddbGet("audio", k, function (e2, v2) {
-                if (!e2 && v2) return;
-                ddbPut("audio", k, btoa(bin));
-              });
-            } catch (eB) {}
-          };
-          x2.send();
-        } catch (eX2) {}
-      };
-      x1.send();
-    } catch (eX) {}
-  });
-}
-function trSpeakGiveUp() {
-  trState.queue = [];
-  trSetSpeakUi(false);
-  var vs = 0;
-  try { vs = trListVoices().length; } catch (eV) {}
-  if (navigator.onLine === false) trToast("لا يوجد اتصال بالإنترنت ولا أصوات نطق مثبتة على الجهاز — اتصل بالإنترنت مرة واحدة وسيُخزَّن النطق على جهازك ليشتغل بعدها دون إنترنت");
-  else if (!vs) trToast("لا أصوات نطق على الجهاز وتعذّر الوصول لصوت الإنترنت الآن — تأكد من الاتصال وحاول مجدداً، وإن استمرت المشكلة افتح ⚙ خيارات الناطق واختر «صوت الإنترنت»");
-  else trToast("تعذّر تشغيل النطق — افتح ⚙ خيارات الناطق وجرّب مصدراً آخر (مثلاً «صوت الإنترنت»)");
-}
 
 // ===== v26.45: «تصوير» — قراءة نص من صورة/كاميرا داخل التطبيق (OCR) ثم وضعه في خانة النص الأصلي وترجمته فوراً =====
 // المحرك: Tesseract.js v5 يُحمَّل من CDN عند أول استخدام فقط، ويلغّم العربية والإنكليزية معاً
@@ -14071,7 +13984,10 @@ function trOcrApply(txt) { // v26.47: توحيد مسار النجاح (محلي
   trStatus("✓ نُسخ النص من الصورة (" + txt.length + " حرفاً) — جارٍ الترجمة…");
   trTranslate(true);
 }
-function trOcrFallback(dataUrl, why) { // v26.47: خادم نسخ احتياطي عبر الإنترنت — يعمل حتى لو كان متصفح الجهاز قديماً أو تعذّر تنزيل بيانات اللغة
+function trOcrFallback(dataUrl, why) { // إرسال خارجي يتطلب موافقة صريحة؛ يبقى OCR المحلي هو المسار الأول
+  var allowRemote = false;
+  try { allowRemote = confirm("تعذّر استخراج النص محلياً.\n\nهل تسمح بإرسال صورة المستند إلى خدمة OCR.space الخارجية عبر الإنترنت لمحاولة استخراج النص؟\nتستخدم الخدمة مفتاحاً تجريبياً عاماً مضمّناً في التطبيق وقد تكون له حدود استخدام.\n\nلن تُرسل الصورة إذا اخترت «إلغاء»."); } catch (eConsent) { allowRemote = false; }
+  if (!allowRemote) { trOcrBusy = false; trStatus("تم إلغاء الإرسال الخارجي. بقيت الصورة على جهازك؛ يمكنك المحاولة مجدداً أو إدخال النص يدوياً.", true); return; }
   trOcrBusy = true;
   trStatus("⏳ " + (why || "لم يكتمل النسخ المحلي") + " — جارٍ تجربة خدمة النسخ عبر الإنترنت…");
   var tries = [["auto", 2], ["ara", 2]];
@@ -14148,51 +14064,58 @@ function trOcrPrepare(file, ok, fail) { // v26.46: تصغير الصور الض�
 }
 function trOcrEnsureLib(cb, fail) {
   if (window.Tesseract && Tesseract.recognize) { cb(); return; }
-  // v26.46: محرك التعرف يحتاج WebAssembly — متصفحات قديمة جداً (WebView قبل 2017) لا تدعمه
-  // v26.47: بدل التوقف برسالة خطأ نمرّر السبب للمسار الاحتياطي (خدمة النسخ عبر الإنترنت)
+  // محرك التعرف يحتاج WebAssembly — متصفحات قديمة جداً قد لا تدعمه
   if (typeof WebAssembly === "undefined") {
     fail && fail("متصفح هذا الجهاز قديم لقارئ النص المحلي");
     return;
   }
-  trStatus("⏳ تحميل محرك التعرف على النص (أول مرة فقط)…");
-  var s = document.createElement("script");
-  s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
-  s.onload = function () { try { cb(); } catch (eC) { fail && fail("حدث خطأ غير متوقع في تشغيل المحرك المحلي"); } };
-  s.onerror = function () { fail && fail("تعذّر تنزيل محرك القراءة المحلي"); };
-  document.head.appendChild(s);
+  trDocEnsureLib("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js", "محرك التعرف على النص", function () {
+    if (window.Tesseract && Tesseract.recognize) cb();
+    else if (fail) fail("لم يكتمل تحميل محرك القراءة المحلي");
+  }, function (why) { if (fail) fail(why || "تعذّر تنزيل محرك القراءة المحلي"); });
 }
 
 // ===== v26.48: «📄 مستند» — ترجمة ملف كامل (TXT / DOCX / PDF) من داخل المترجم =====
 // المسار: اختيار الملف ← استخراج النص (FileReader للنصي، mammoth للوورد، pdf.js النسخة القديمة المتوافقة مع الأجهزة الضعيفة للـPDF)
 // ← تقسيم على حدود الكلمات (1100 حرفاً) ← ترجمة تسلسلية عبر نفس مصادر TR_SOURCES (مع تكسير إضافي تلقائي للمصادر قصيرة الحد مثل MyMemory)
 // ← عرض النتيجة تدريجياً في خانة الترجمة ونسبة الإنجاز في شريط الحالة. فشل جزء = تجربة كل المصادر ثم إعادة كاملة ثم عرض ما اكتمل.
-var trDocBusy = false;
+var trDocBusy = false, trDocGen = 0;
 function trDocPick() {
   if (trDocBusy) { trStatus("⏳ ترجمة مستند جارية بالفعل — انتظر انتهاءها أو ابدأ مستنداً جديداً بعد قليل", true); return; }
   var f = el("trDocFile"); if (!f) return;
   try { f.value = ""; } catch (eV) {}
   f.click();
 }
-function trDocEnd() { trDocBusy = false; try { trSetBusy(false); } catch (eB) {} }
+function trDocEnd(docGen) { if (docGen != null && docGen !== trDocGen) return; trDocBusy = false; try { trSetBusy(false); } catch (eB) {} }
+function trDocCancel() {
+  // إبطال أي callback قديم حتى لو كانت راية الانشغال قد صُفّرت مسبقاً بسبب مسار خطأ أو إنهاء جزئي.
+  // لا نغيّر مؤشر الانشغال العام إلا إذا كانت ترجمة مستند فعلاً قيد التنفيذ.
+  var wasBusy = trDocBusy;
+  trDocGen++;
+  trDocBusy = false;
+  if (wasBusy) { try { trSetBusy(false); } catch (eC) {} }
+}
 function trDocFilechg(inp) {
   var f = inp && inp.files && inp.files[0];
   if (!f) return;
   var name = f.name || "مستند";
   var ext = (String(name).split(".").pop() || "").toLowerCase();
   if (f.size > 12 * 1024 * 1024) { trStatus("✗ «" + name + "» كبير جداً (الحد 12 ميغابايت) — قسّمه إلى ملفات أصغر أو انسخ منه النص المهم", true); return; }
+  var docGen = ++trDocGen;
   trDocBusy = true;
   try { trSetBusy(true); trFixClear(); trAddHide(); } catch (eS) {}
   trStatus("⏳ جارٍ فتح «" + name + "»…");
   var got = function (txt) {
+    if (docGen !== trDocGen) return;
     txt = String(txt || "").replace(/\u0000/g, "").replace(/\uFFFD/g, " ");
     if (txt.replace(/\s+/g, "").length < 2) {
-      trDocEnd();
+      trDocEnd(docGen);
       trStatus("✗ لم أجد نصاً قابلاً للقراءة في «" + name + "»" + (ext === "pdf" ? " — قد يكون مستنداً مصوّراً (صوراً)، فصوّر صفحاته بـ «📷 تصوير» واحداً واحداً" : " — تأكد أنه ملف نصي فعلاً"), true);
       return;
     }
-    trDocTranslate(txt, name);
+    trDocTranslate(txt, name, docGen);
   };
-  var fail = function (why) { trDocEnd(); trStatus("✗ تعذّرت قراءة «" + name + "» — " + why, true); };
+  var fail = function (why) { if (docGen !== trDocGen) return; trDocEnd(docGen); trStatus("✗ تعذّرت قراءة «" + name + "» — " + why, true); };
   try {
     if (ext === "docx" || f.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") trDocReadDocx(f, got, fail);
     else if (ext === "pdf" || f.type === "application/pdf") trDocReadPdf(f, got, fail);
@@ -14230,7 +14153,7 @@ function trDocReadDocx(f, ok, fail) { // Word الحديث: mammoth يستخرج
     r.readAsArrayBuffer(f);
   }, fail);
 }
-function trDocReadPdf(f, ok, fail) { // PDF: pdf.js إصدار قديم متوافق ES5 مع الأجهزة الضعيفة (مثل جي 5) — قراءة صفحة صفحة بحد 60 صفحة
+function trDocReadPdf(f, ok, fail) { // PDF: قراءة صفحة صفحة بحد 60 صفحة مع رفض النتيجة الجزئية الصامتة
   trDocEnsureLib("https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.min.js", "قارئ PDF", function () {
     var r = new FileReader();
     r.onload = function () {
@@ -14238,18 +14161,22 @@ function trDocReadPdf(f, ok, fail) { // PDF: pdf.js إصدار قديم متوا
         pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.worker.min.js";
         pdfjsLib.getDocument({ data: new Uint8Array(r.result) }).promise.then(function (doc) {
           var n = doc.numPages, MAXP = 60;
-          var lim = Math.min(n, MAXP);
-          if (n > MAXP) trStatus("⏳ مستند كبير (" + n + " صفحة) — ستُقرأ أول " + MAXP + " صفحة وستُترجم");
-          var i = 0, acc = [];
+          if (n > MAXP) { fail("المستند يحتوي على " + n + " صفحة، بينما الحد الحالي 60 صفحة. لم أبدأ الترجمة كي لا أقدّم جزءاً منه على أنه المستند كاملاً؛ قسّمه إلى ملفات أصغر ثم أعد المحاولة."); return; }
+          var lim = n, i = 0, acc = [], failedPages = [];
           var next = function () {
-            if (i >= lim) { ok(acc.join("\n")); return; }
-            trStatus("⏳ جارٍ قراءة صفحة " + (i + 1) + " من " + lim + "…");
-            doc.getPage(i + 1).then(function (pg) { return pg.getTextContent(); }).then(function (tc) {
-              var s = "", j;
-              for (j = 0; j < tc.items.length; j++) s += (tc.items[j] && tc.items[j].str ? tc.items[j].str : "") + (tc.items[j] && tc.items[j].hasEOL ? "\n" : " ");
-              acc.push(s.replace(/[ \t]+/g, " "));
+            if (i >= lim) {
+              if (failedPages.length) { fail("تعذّرت قراءة الصفحة/الصفحات " + failedPages.join("، ") + "؛ أوقفت الترجمة كي لا أعرض مستنداً ناقصاً على أنه مكتمل. أعد المحاولة أو استخرج هذه الصفحات يدوياً."); return; }
+              ok(acc.join("\n"));
+              return;
+            }
+            var pageNo = i + 1;
+            trStatus("⏳ جارٍ قراءة صفحة " + pageNo + " من " + lim + "…");
+            doc.getPage(pageNo).then(function (pg) { return pg.getTextContent(); }).then(function (tc) {
+              var out = "", j;
+              for (j = 0; j < tc.items.length; j++) out += (tc.items[j] && tc.items[j].str ? tc.items[j].str : "") + (tc.items[j] && tc.items[j].hasEOL ? "\n" : " ");
+              acc.push(out.replace(/[ \t]+/g, " "));
               i++; next();
-            }, function () { i++; next(); });
+            }, function () { failedPages.push(pageNo); i++; next(); });
           };
           next();
         }, function () { fail("الملف تالف أو مقفل بكلمة مرور"); });
@@ -14259,12 +14186,26 @@ function trDocReadPdf(f, ok, fail) { // PDF: pdf.js إصدار قديم متوا
     r.readAsArrayBuffer(f);
   }, fail);
 }
-function trDocEnsureLib(url, label, cb, fail) { // تحميل مكتبة قراءة عند أول استخدام فقط (نفس نمط محرك التصوير)
+var trDocLibLoads = {};
+function trDocEnsureLib(url, label, cb, fail) { // مشاركة التحميل الجاري ومنع إدراج المكتبة مرتين
+  var key = String(url), entry = trDocLibLoads[key];
+  if (entry && entry.state === "loaded") { try { cb(); } catch (eC0) { fail("خطأ غير متوقع في " + label); } return; }
+  if (entry && entry.state === "loading") { entry.waiters.push({ cb: cb, fail: fail, label: label }); return; }
+  entry = trDocLibLoads[key] = { state: "loading", waiters: [{ cb: cb, fail: fail, label: label }] };
   trStatus("⏳ تحميل " + label + " (أول مرة فقط)…");
   var s = document.createElement("script");
-  s.src = url;
-  s.onload = function () { try { cb(); } catch (eC) { fail("خطأ غير متوقع في " + label); } };
-  s.onerror = function () { fail("تعذّر تنزيل " + label + " — تحقق من الاتصال ثم أعد المحاولة"); };
+  s.src = key;
+  s.onload = function () {
+    entry.state = "loaded";
+    var w = entry.waiters.slice(0), i;
+    entry.waiters = [];
+    for (i = 0; i < w.length; i++) { try { w[i].cb(); } catch (eC) { try { w[i].fail("خطأ غير متوقع في " + w[i].label); } catch (eF) {} } }
+  };
+  s.onerror = function () {
+    var w = entry.waiters.slice(0), i;
+    delete trDocLibLoads[key];
+    for (i = 0; i < w.length; i++) { try { w[i].fail("تعذّر تنزيل " + w[i].label + " — تحقق من الاتصال ثم أعد المحاولة"); } catch (eF2) {} }
+  };
   document.head.appendChild(s);
 }
 function trDocShow(t) { // عرض خفيف بلا تحليل قاموسي ثقيل — مناسب للنصوص الطويلة والأجهزة الضعيفة
@@ -14273,16 +14214,34 @@ function trDocShow(t) { // عرض خفيف بلا تحليل قاموسي ثقي
   if (o) { o.className = "tr-out"; o.textContent = t; }
   try { var b = el("trBreak"); if (b) b.style.display = "none"; } catch (eB) {}
 }
-function trDocTranslate(txt, name) { // تقسيم + ترجمة تسلسلية مع عرض تدريجي
+function trDocSplitChunks(text, max) { // حافظ على حدود الفقرات عند تجميع الترجمة
+  var paras = String(text || "").replace(/\r\n?/g, "\n").split(/\n\s*\n/);
+  var out = [], buf = "", i, p, pieces, j;
+  for (i = 0; i < paras.length; i++) {
+    p = paras[i].replace(/^\s+|\s+$/g, "");
+    if (!p) continue;
+    if (p.length > max) {
+      if (buf) { out.push(buf); buf = ""; }
+      pieces = trSplitChunks(p, max);
+      for (j = 0; j < pieces.length; j++) out.push(pieces[j]);
+    } else if (!buf) buf = p;
+    else if ((buf + "\n\n" + p).length <= max) buf += "\n\n" + p;
+    else { out.push(buf); buf = p; }
+  }
+  if (buf) out.push(buf);
+  return out;
+}
+function trDocTranslate(txt, name, docGen) { // تقسيم على حدود الفقرات ثم ترجمة تسلسلية
   var CHUNK = 1100;
-  var parts = trSplitChunks(txt, CHUNK), i = 0, acc = [];
-  var gen = ++trState.gen; // يُلغى تلقائياً إن بدأ المستخدم ترجمة جديدة
-  if (!parts.length) { trDocEnd(); trStatus("✗ المستند فارغ", true); return; }
+  var parts = trDocSplitChunks(txt, CHUNK), i = 0, acc = [];
+  var gen = ++trState.gen, srcLang = trState.src, dstLang = trState.dst; // تثبيت الاتجاه طوال المستند
+  var isCurrent = function () { return docGen === trDocGen && gen === trState.gen; };
+  if (!parts.length) { trDocEnd(docGen); trStatus("✗ المستند فارغ", true); return; }
   var next = function () {
-    if (gen !== trState.gen) { trDocEnd(); return; }
+    if (!isCurrent()) { trDocEnd(docGen); return; }
     if (i >= parts.length) {
-      trDocEnd();
-      var full = trClean(acc.join(" "));
+      trDocEnd(docGen);
+      var full = acc.join("\n\n").replace(/\n{3,}/g, "\n\n");
       if (!full) { trStatus("✗ لم تُترجم أي جزئية — تحقق من الاتصال ثم أعد المحاولة", true); return; }
       trDocShow(full);
       try { trHistSave(trClean(txt).slice(0, 1500), full, trState.src + ">" + trState.dst, "doc"); } catch (eH) {}
@@ -14291,35 +14250,36 @@ function trDocTranslate(txt, name) { // تقسيم + ترجمة تسلسلية �
     }
     trStatus("📄 جارٍ ترجمة «" + name + "» — الجزء " + (i + 1) + " من " + parts.length + "…");
     trDocChunk(parts[i], 0, function (t) {
-      if (gen !== trState.gen) { trDocEnd(); return; }
+      if (!isCurrent()) { trDocEnd(docGen); return; }
       acc.push(t); i++;
-      trDocShow(trClean(acc.join(" "))); // عرض تدريجي مع كل جزء
+      trDocShow(acc.join("\n\n").replace(/\n{3,}/g, "\n\n")); // عرض تدريجي مع فواصل الفقرات
       next();
     }, function () {
-      trDocEnd();
-      if (acc.length) { trDocShow(trClean(acc.join(" "))); trStatus("✗ توقفت الترجمة عند الجزء " + (i + 1) + "/" + parts.length + " — انقطع الاتصال (عرضتُ ما اكتمل — أعد المحاولة لإكمال الباقي)", true); }
+      if (!isCurrent()) { trDocEnd(docGen); return; }
+      trDocEnd(docGen);
+      if (acc.length) { trDocShow(acc.join("\n\n").replace(/\n{3,}/g, "\n\n")); trStatus("✗ توقفت الترجمة عند الجزء " + (i + 1) + "/" + parts.length + " — انقطع الاتصال (عرضتُ ما اكتمل — أعد المحاولة لإكمال الباقي)", true); }
       else trStatus("✗ تعذّر الوصول لخدمة الترجمة — تحقق من اتصال الإنترنت ثم أعد المحاولة", true);
-    });
+    }, srcLang, dstLang, isCurrent);
   };
   next();
 }
-function trDocChunk(text, attempt, ok, fail) { // جزء واحد: تجربة المصادر كلها بدءاً بآخر مصدر ناجح ثم إعادة كاملة واحدة
+function trDocChunk(text, attempt, ok, fail, srcLang, dstLang, isCurrent) { // جزء واحد: تجربة المصادر مع اتجاه ثابت
   var base = trState.lastSrcIdx || 0, order = [], k, pos = 0;
   for (k = 0; k < TR_SOURCES.length; k++) order.push((base + k) % TR_SOURCES.length);
   var tryPos = function () {
+    if (isCurrent && !isCurrent()) { fail(); return; }
     if (pos >= order.length) {
-      if (attempt < 1) { setTimeout(function () { trDocChunk(text, attempt + 1, ok, fail); }, 1800); return; }
+      if (attempt < 1) { setTimeout(function () { if (isCurrent && !isCurrent()) { fail(); return; } trDocChunk(text, attempt + 1, ok, fail, srcLang, dstLang, isCurrent); }, 1800); return; }
       fail(); return;
     }
     var idx = order[pos];
     trTranslateChunked(text, TR_SOURCES[idx], function (t) {
+      if (isCurrent && !isCurrent()) { fail(); return; }
       if (trClean(t)) { trState.lastSrcIdx = idx; ok(t); } else { pos++; tryPos(); }
-    }, function () { pos++; tryPos(); });
+    }, function () { if (isCurrent && !isCurrent()) { fail(); return; } pos++; tryPos(); }, srcLang, dstLang);
   };
   tryPos();
 }
-
-function trSpeakOutput() { trSpeakText(trState.result || trOutPlain() || "", trState.dst); } // v26.30: نطق الترجمة فقط بلا المعاني
 
 // =====================================================================
 // ===== AUTO UPDATE — فحص version.json دورياً وتحديث التطبيق =====
@@ -14341,7 +14301,7 @@ var UPDATE_SOURCE_URLS = [
 ];
 var APP_VERSION_KEY = "pt-app-version";
 var APP_VERSION_CHECK_INTERVAL = 60 * 1000; // كل دقيقة (v20.2: تقليل الفاصل لتسريع التحديث)
-var CURRENT_APP_VERSION = "26.57"; // النسخة الحالية — تُقارن مع version.json على GitHub (v26.55: ميزة «📤 مشاركة بيانات الخانة المتحركة» بطلب المستخدم — زر جديد في صف الأزرار العلوي بجوار 📐 و⏩ يفتح نافذة مشاركة بثلاثة تبويبات: «المقطع الحالي» (الظاهر أعلى الخانة الآن بنفس منطق مرساة القراءة) و«مقطع تختاره» (اختيار قسم ثم الضغط على أي مقطع من قائمته بنفس ترتيب الخانة) و«قسم كامل» (كل مقاطع القسم مرقّمة في رسالة واحدة) — نص المشاركة ينظّف من وسوم الصور/الفيديو المدمجة (تستبدل بإيموجي) وأكواد HTML وينتهي بتذييل التطبيق ورابط صفحة التحميل، وصندوق النص قابل للتعديل قبل المشاركة — طرق المشاركة: «📤 مشاركة» الأصلية عبر Web Share API (ورقة مشاركة الجهاز بكل تطبيقاتها) عند توفرها، وروابط مباشرة لواتساب وتلغرام وإكس وفيسبوك تُفتح بجسر الأندرويد AndroidPrayer.openExternalUrl في الـAPK أو تبويب جديد في المتصفح، ونسخ للحافظة عبر AndroidPrayer.copyText أو Clipboard API أو القص اليدوي — كل ذلك بأنماط داكنة مطابقة للوضع الليلي) — (v26.54: زرّا التحكم بخانة البيانات المتحركة بطلب المستخدم — 📐 زر ارتفاع الخانة بجانب صف الأزرار العلوي: ضغطة أولى تكبّر الخانة نحو الأسفل ×2 وضغطة ثانية ×3 وضغطة ثالثة تعيد الحجم الأصلي — وخط البطاقة يكبر مع كل مستوى (×1.4 ثم ×1.8) على الجوال والشاشات الكبيرة ووضع الشاشة الذكية معاً لتكون القراءة أسلس فعلاً — ⏩ زر سرعة مرور البيانات في الصف نفسه: دورة بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2 ثم تعود للبطيء — شارة صغيرة على كل زر تعرض المستوى الحالي وتشرح تلميح الزر التفاصيل — تغيير السرعة أو الحجم لا يقفز بالموضع: الحركة تُستأنف من الموضع البصري نفسه بأسلوب استعادة السحب (delay سالب يحفظ نسبة التقدم) — الاختياران يُحفظان محلياً ويعودان عند كل فتح — يعملان مع الإيقاف المؤقت وأثناء السحب دون تعارض) — (v26.53: وضع الصيام والثلث الأخير بطلب المستخدم — قسم جديد «🌙 إعدادات وضع الصيام» بمفتاح «تفعيل وضع الصيام» وأولوية واضحة: الاختيار اليدوي يُحفظ حتى بداية الشهر الهجري التالي ثم يعود للتلقائي (تفعيل تلقائي عند دخول رمضان وإيقاف عند خروجه افتراضياً) — أصوات الصيام الأربعة: «حان الآن موعد أذان المغرب» قبل الأذان بـ7 ثوانٍ، السحور بساعة ونصف وبساعة قبل الفجر (ملفات عربية جديدة في public)، و«اقترب أذان الفجر» ektarabalfajr.mp3 بتوقيته السابق 15/10/5 د — كلها ضمن وضع الصيام فقط — وإلغاء الصوت القديم hanawaktalsahoor.mp3 نهائياً — وتنبيه جديد مستقل «بدء الآن الثلث الأخير من الليل» يعمل طوال العام في قسم الأصوات الروتينية: المغرب + ثلثا مدة الليل من المواقيت الفعلية مع عبور منتصف الليل ومرة واحدة في الليلة) — (v26.52: ميزة «تنبيهات شهر رمضان» بطلب المستخدم — قبل أذان الفجر بـ60 دقيقة يطلق صوت «ها هو وقت السحور» hanawaktalsahoor.mp3 وقبل الفجر بـ15 و10 و5 دقائق يطلق صوت «اقترب أذان الفجر» ektarabalfajr.mp3 فور انتهاء التنبيه الأساسي مباشرة (تأخير 12 ثانية) — تعمل في رمضان فقط وتُدار من قسم جديد في الإعدادات «🌙 تنبيهات شهر رمضان» بمفتاحي تفعيل مستقلين محفوظين محلياً — وتعمل في الجدولة الأصلية للـAPK وفي نسخة الويب معاً) — (v26.51: إصلاحان بطلب المستخدم — «⏹ إيقاف الصوت» يبدأ الترجمة فوراً بدون ضغط «ترجمة» (كان onend يفحص trMicOn بعد تصفيره فلا يترجم عند الإيقاف اليدوي) — و«⇄ تبديل الاتجاه» لم يعد ينقل النص الإرشادي «ستظهر الترجمة هنا…» من خانة الناتج الفارغة إلى خانة الإدخال كنص فعلي) — (v26.50: ميزة «🖼️ صورة» — زر جديد بجوار «📷 تصوير» يختار صورة محفوظة على الجهاز (معرض/ملفات) ويقرأ نصها ويرجمه فوراً بنفس محرك التصوير) — (v26.49: إصلاح جذري لزر «🎤 صوت» الذي لم يعمل على الكومبيوتر والموبايل — حذف حاجز getUserMedia السابق لبدء التعرف + رسالة خاصة لمن يفتح التطبيق كملف محلي + فحص وجود مايك + رسائل إرشادية أدق + تنبيه واضح عند «نطق» بلا نص + تحديث رابط APK في بطاقة الإنقاذ) — (v26.48: ميزة «📄 مستند» — ترجمة ملف كامل TXT أو Word .docx أو PDF من داخل المترجم: استخراج النص ثم ترجمته جزءاً جزءاً مع عرض تدريجي ونسبة الإنجاز وحد 12 ميغابايت و60 صفحة) — (v26.47: إصلاح «📷 تصوير» الذي لم يُظهر ترجمة — مهلة مراقبة 120 ثانية + إظهار نسبة كل مرحلة من مراحل القراءة + خادم نسخ احتياطي عبر الإنترنت يعمل تلقائياً عند تعذّر المحرك المحلي أو قِدم المتصفح) — (v26.46: زر «📷 تصوير» يفتح كاميرا الجهاز مباشرة في تطبيق الأندرويد 26.46 + تصغير الصورة تلقائياً قبل التعرف لتوفير الذاكرة على الأجهزة الضعيفة + فحص قِدم المتصفح ورسائل إرشادية عند عدم فتح الكاميرا) — (v26.44: زرّا «ناطق» في المترجم صارا «نطق» بطلب المستخدم — توحيداً مع زر «نطق» في بطاقة القاموس) — (v26.43: القاموس العام يعمل في الاتجاه عربي→إنكليزي — سد فجوة الكلمات الشائعة +61,836 مدخلاً) — (v26.42: أزرار نطق/نسخ تحت خانة الترجمة الأولى + خانة ثانية للمعاني) — (v26.40: بطاقة النتيجة بلا أمثلة نهائياً — المعنى + الفونيتيكس + زر نطق الكلمة الإنجليزية + نسخ + بحث موسع + نوع الكلمة بالإنكليزية + نجوم تفضيل 1-5 لكل معنى تُحفظ دائماً وتتحكم بترتيب النتائج كخيارات مفضلة — وأزرار استبدال/تحقق وعدّل/تجاهل عند الاختلاف مع ترجمة جوجل بنفس النمط الجاري)
+var CURRENT_APP_VERSION = "26.58"; // النسخة الحالية — تُقارن مع version.json على GitHub (v26.55: ميزة «📤 مشاركة بيانات الخانة المتحركة» بطلب المستخدم — زر جديد في صف الأزرار العلوي بجوار 📐 و⏩ يفتح نافذة مشاركة بثلاثة تبويبات: «المقطع الحالي» (الظاهر أعلى الخانة الآن بنفس منطق مرساة القراءة) و«مقطع تختاره» (اختيار قسم ثم الضغط على أي مقطع من قائمته بنفس ترتيب الخانة) و«قسم كامل» (كل مقاطع القسم مرقّمة في رسالة واحدة) — نص المشاركة ينظّف من وسوم الصور/الفيديو المدمجة (تستبدل بإيموجي) وأكواد HTML وينتهي بتذييل التطبيق ورابط صفحة التحميل، وصندوق النص قابل للتعديل قبل المشاركة — طرق المشاركة: «📤 مشاركة» الأصلية عبر Web Share API (ورقة مشاركة الجهاز بكل تطبيقاتها) عند توفرها، وروابط مباشرة لواتساب وتلغرام وإكس وفيسبوك تُفتح بجسر الأندرويد AndroidPrayer.openExternalUrl في الـAPK أو تبويب جديد في المتصفح، ونسخ للحافظة عبر AndroidPrayer.copyText أو Clipboard API أو القص اليدوي — كل ذلك بأنماط داكنة مطابقة للوضع الليلي) — (v26.54: زرّا التحكم بخانة البيانات المتحركة بطلب المستخدم — 📐 زر ارتفاع الخانة بجانب صف الأزرار العلوي: ضغطة أولى تكبّر الخانة نحو الأسفل ×2 وضغطة ثانية ×3 وضغطة ثالثة تعيد الحجم الأصلي — وخط البطاقة يكبر مع كل مستوى (×1.4 ثم ×1.8) على الجوال والشاشات الكبيرة ووضع الشاشة الذكية معاً لتكون القراءة أسلس فعلاً — ⏩ زر سرعة مرور البيانات في الصف نفسه: دورة بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2 ثم تعود للبطيء — شارة صغيرة على كل زر تعرض المستوى الحالي وتشرح تلميح الزر التفاصيل — تغيير السرعة أو الحجم لا يقفز بالموضع: الحركة تُستأنف من الموضع البصري نفسه بأسلوب استعادة السحب (delay سالب يحفظ نسبة التقدم) — الاختياران يُحفظان محلياً ويعودان عند كل فتح — يعملان مع الإيقاف المؤقت وأثناء السحب دون تعارض) — (v26.53: وضع الصيام والثلث الأخير بطلب المستخدم — قسم جديد «🌙 إعدادات وضع الصيام» بمفتاح «تفعيل وضع الصيام» وأولوية واضحة: الاختيار اليدوي يُحفظ حتى بداية الشهر الهجري التالي ثم يعود للتلقائي (تفعيل تلقائي عند دخول رمضان وإيقاف عند خروجه افتراضياً) — أصوات الصيام الأربعة: «حان الآن موعد أذان المغرب» قبل الأذان بـ7 ثوانٍ، السحور بساعة ونصف وبساعة قبل الفجر (ملفات عربية جديدة في public)، و«اقترب أذان الفجر» ektarabalfajr.mp3 بتوقيته السابق 15/10/5 د — كلها ضمن وضع الصيام فقط — وإلغاء الصوت القديم hanawaktalsahoor.mp3 نهائياً — وتنبيه جديد مستقل «بدء الآن الثلث الأخير من الليل» يعمل طوال العام في قسم الأصوات الروتينية: المغرب + ثلثا مدة الليل من المواقيت الفعلية مع عبور منتصف الليل ومرة واحدة في الليلة) — (v26.52: ميزة «تنبيهات شهر رمضان» بطلب المستخدم — قبل أذان الفجر بـ60 دقيقة يطلق صوت «ها هو وقت السحور» hanawaktalsahoor.mp3 وقبل الفجر بـ15 و10 و5 دقائق يطلق صوت «اقترب أذان الفجر» ektarabalfajr.mp3 فور انتهاء التنبيه الأساسي مباشرة (تأخير 12 ثانية) — تعمل في رمضان فقط وتُدار من قسم جديد في الإعدادات «🌙 تنبيهات شهر رمضان» بمفتاحي تفعيل مستقلين محفوظين محلياً — وتعمل في الجدولة الأصلية للـAPK وفي نسخة الويب معاً) — (v26.51: إصلاحان بطلب المستخدم — «⏹ إيقاف الصوت» يبدأ الترجمة فوراً بدون ضغط «ترجمة» (كان onend يفحص trMicOn بعد تصفيره فلا يترجم عند الإيقاف اليدوي) — و«⇄ تبديل الاتجاه» لم يعد ينقل النص الإرشادي «ستظهر الترجمة هنا…» من خانة الناتج الفارغة إلى خانة الإدخال كنص فعلي) — (v26.50: ميزة «🖼️ صورة» — زر جديد بجوار «📷 تصوير» يختار صورة محفوظة على الجهاز (معرض/ملفات) ويقرأ نصها ويرجمه فوراً بنفس محرك التصوير) — (v26.49: إصلاح جذري لزر «🎤 صوت» الذي لم يعمل على الكومبيوتر والموبايل — حذف حاجز getUserMedia السابق لبدء التعرف + رسالة خاصة لمن يفتح التطبيق كملف محلي + فحص وجود مايك + رسائل إرشادية أدق + تنبيه واضح عند «نطق» بلا نص + تحديث رابط APK في بطاقة الإنقاذ) — (v26.48: ميزة «📄 مستند» — ترجمة ملف كامل TXT أو Word .docx أو PDF من داخل المترجم: استخراج النص ثم ترجمته جزءاً جزءاً مع عرض تدريجي ونسبة الإنجاز وحد 12 ميغابايت و60 صفحة) — (v26.47: إصلاح «📷 تصوير» الذي لم يُظهر ترجمة — مهلة مراقبة 120 ثانية + إظهار نسبة كل مرحلة من مراحل القراءة + خادم نسخ احتياطي عبر الإنترنت يعمل تلقائياً عند تعذّر المحرك المحلي أو قِدم المتصفح) — (v26.46: زر «📷 تصوير» يفتح كاميرا الجهاز مباشرة في تطبيق الأندرويد 26.46 + تصغير الصورة تلقائياً قبل التعرف لتوفير الذاكرة على الأجهزة الضعيفة + فحص قِدم المتصفح ورسائل إرشادية عند عدم فتح الكاميرا) — (v26.44: زرّا «ناطق» في المترجم صارا «نطق» بطلب المستخدم — توحيداً مع زر «نطق» في بطاقة القاموس) — (v26.43: القاموس العام يعمل في الاتجاه عربي→إنكليزي — سد فجوة الكلمات الشائعة +61,836 مدخلاً) — (v26.42: أزرار نطق/نسخ تحت خانة الترجمة الأولى + خانة ثانية للمعاني) — (v26.40: بطاقة النتيجة بلا أمثلة نهائياً — المعنى + الفونيتيكس + زر نطق الكلمة الإنجليزية + نسخ + بحث موسع + نوع الكلمة بالإنكليزية + نجوم تفضيل 1-5 لكل معنى تُحفظ دائماً وتتحكم بترتيب النتائج كخيارات مفضلة — وأزرار استبدال/تحقق وعدّل/تجاهل عند الاختلاف مع ترجمة جوجل بنفس النمط الجاري)
 /* v26.8: العنوان وشارة الرأس تُبنى دائماً من CURRENT_APP_VERSION — تطابق مضمون بين المعروض والنسخة الفعلية */
 try {
   document.title = "🕌 مواقيت الصلاة v" + CURRENT_APP_VERSION;
