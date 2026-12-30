@@ -10290,7 +10290,7 @@ function trOutReset() {
 }
 
 // إدخال صوتي للمترجم: جسر Android أولاً، ثم Web Speech API في المتصفحات الداعمة.
-var trMicOn = false, trMicGen = 0, trMicRecognition = null;
+var trMicOn = false, trMicGen = 0, trMicRecognition = null, trMicBridgeName = "";
 function trMicSetUi(on) {
   trMicOn = !!on;
   var b = el("trMicBtn");
@@ -10303,11 +10303,26 @@ function trMicToggle() {
   var gen = ++trMicGen;
   trMicSetUi(true);
   if (window.AndroidPrayer && typeof AndroidPrayer.startSpeechInput === "function") {
+    var cbName = "trMicBridge_" + gen;
+    trMicBridgeName = cbName;
+    // اسم callback مستقل لكل جلسة: أي نتيجة متأخرة من جلسة سابقة لا تصل إلى الجلسة الجديدة.
+    window[cbName] = function (raw) {
+      if (gen !== trMicGen || !trMicOn) return;
+      var packet = raw;
+      try { if (typeof raw === "string") packet = JSON.parse(raw); } catch (eP) { packet = null; }
+      trMicBridge(raw);
+      if (packet && (packet.type === "final" || (packet.type === "error" && String(packet.text || "").indexOf("إذن الميكروفون") < 0))) {
+        try { delete window[cbName]; } catch (eD) { window[cbName] = null; }
+        if (trMicBridgeName === cbName) trMicBridgeName = "";
+      }
+    };
     try {
-      AndroidPrayer.startSpeechInput(trState.src === "ar" ? "ar-SA" : "en-US", "trMicBridge");
+      AndroidPrayer.startSpeechInput(trState.src === "ar" ? "ar-SA" : "en-US", cbName);
       trToast("🎤 تحدث الآن…");
       return;
     } catch (eN) {
+      try { delete window[cbName]; } catch (eD2) { window[cbName] = null; }
+      if (trMicBridgeName === cbName) trMicBridgeName = "";
       trMicSetUi(false);
       trToast("تعذر تشغيل ميكروفون التطبيق: " + (eN.message || eN));
       return;
@@ -10380,6 +10395,10 @@ function trMicBridge(raw) {
 function trMicStop() {
   trMicGen++;
   trMicSetUi(false);
+  if (trMicBridgeName) {
+    try { delete window[trMicBridgeName]; } catch (eD3) { window[trMicBridgeName] = null; }
+    trMicBridgeName = "";
+  }
   if (trMicRecognition) {
     try { trMicRecognition.onresult = trMicRecognition.onerror = trMicRecognition.onend = null; trMicRecognition.stop(); } catch (eR) {}
     trMicRecognition = null;
