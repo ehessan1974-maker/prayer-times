@@ -10316,6 +10316,7 @@ function trSetDir(s) {
 }
 
 function trSwap() {
+  trState.gen++; if (trState.busy) trSetBusy(false);
   var t = trState.src; trState.src = trState.dst; trState.dst = t;
   var inp = el("trInput"), out = el("trOutput");
   // v26.51: خانة الناتج الفارغة تحمل النص الإرشادي «ستظهر الترجمة هنا…» — كان يُنقل إلى خانة الإدخال
@@ -12529,8 +12530,8 @@ function trAddConfirm() {
       if (it && trUserSide(it.x) === trUserSide(x) && trUserSide(it.y) === trUserSide(y)) { dupe = i; break; }
     }
     if (dupe !== -1) { trToast("هذه الترجمة موجودة في قاموسك مسبقاً ⭐"); return; }
-    trUserData[idx] = { x: x, y: y, d: trUserData[idx].d, t: Date.now() };
     var beforeEdit = trUserData.slice(0);
+    trUserData[idx] = { x: x, y: y, d: trUserData[idx].d, t: Date.now() };
     try { localStorage.setItem("trUserDictV1", JSON.stringify(trUserData)); }
     catch (e) { trUserData = beforeEdit; trUserBuild(); trToast("تعذّر الحفظ — أُعيد المدخل إلى حالته السابقة"); return; }
     trAddEdit = -1;
