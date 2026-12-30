@@ -14091,7 +14091,10 @@ function trOcrApply(txt) { // v26.47: توحيد مسار النجاح (محلي
   trStatus("✓ نُسخ النص من الصورة (" + txt.length + " حرفاً) — جارٍ الترجمة…");
   trTranslate(true);
 }
-function trOcrFallback(dataUrl, why) { // v26.47: خادم نسخ احتياطي عبر الإنترنت — يعمل حتى لو كان متصفح الجهاز قديماً أو تعذّر تنزيل بيانات اللغة
+function trOcrFallback(dataUrl, why) { // إرسال خارجي يتطلب موافقة صريحة؛ يبقى OCR المحلي هو المسار الأول
+  var allowRemote = false;
+  try { allowRemote = confirm("تعذّر استخراج النص محلياً.\n\nهل تسمح بإرسال صورة المستند إلى خدمة OCR.space الخارجية عبر الإنترنت لمحاولة استخراج النص؟\n\nلن تُرسل الصورة إذا اخترت «إلغاء»."); } catch (eConsent) { allowRemote = false; }
+  if (!allowRemote) { trOcrBusy = false; trStatus("تم إلغاء الإرسال الخارجي. بقيت الصورة على جهازك؛ يمكنك المحاولة مجدداً أو إدخال النص يدوياً.", true); return; }
   trOcrBusy = true;
   trStatus("⏳ " + (why || "لم يكتمل النسخ المحلي") + " — جارٍ تجربة خدمة النسخ عبر الإنترنت…");
   var tries = [["auto", 2], ["ara", 2]];
@@ -14250,26 +14253,30 @@ function trDocReadDocx(f, ok, fail) { // Word الحديث: mammoth يستخرج
     r.readAsArrayBuffer(f);
   }, fail);
 }
-function trDocReadPdf(f, ok, fail) { // PDF: pdf.js إصدار قديم متوافق ES5 مع الأجهزة الضعيفة (مثل جي 5) — قراءة صفحة صفحة بحد 60 صفحة
+function trDocReadPdf(f, ok, fail) { // PDF: قراءة صفحة صفحة بحد 60 صفحة مع رفض النتيجة الجزئية الصامتة
   trDocEnsureLib("https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.min.js", "قارئ PDF", function () {
     var r = new FileReader();
     r.onload = function () {
       try {
         pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.worker.min.js";
         pdfjsLib.getDocument({ data: new Uint8Array(r.result) }).promise.then(function (doc) {
-          var n = doc.numPages, MAXP = 60;
-          var lim = Math.min(n, MAXP);
-          if (n > MAXP) trStatus("⏳ مستند كبير (" + n + " صفحة) — ستُقرأ أول " + MAXP + " صفحة وستُترجم");
-          var i = 0, acc = [];
+          var n = doc.numPages, MAXP = 60, lim = Math.min(n, MAXP);
+          if (n > MAXP) trStatus("⏳ مستند كبير (" + n + " صفحة) — ستُقرأ أول " + MAXP + " صفحة فقط");
+          var i = 0, acc = [], failedPages = [];
           var next = function () {
-            if (i >= lim) { ok(acc.join("\n")); return; }
-            trStatus("⏳ جارٍ قراءة صفحة " + (i + 1) + " من " + lim + "…");
-            doc.getPage(i + 1).then(function (pg) { return pg.getTextContent(); }).then(function (tc) {
-              var s = "", j;
-              for (j = 0; j < tc.items.length; j++) s += (tc.items[j] && tc.items[j].str ? tc.items[j].str : "") + (tc.items[j] && tc.items[j].hasEOL ? "\n" : " ");
-              acc.push(s.replace(/[ \t]+/g, " "));
+            if (i >= lim) {
+              if (failedPages.length) { fail("تعذّرت قراءة الصفحة/الصفحات " + failedPages.join("، ") + "؛ أوقفت الترجمة كي لا أعرض مستنداً ناقصاً على أنه مكتمل. أعد المحاولة أو استخرج هذه الصفحات يدوياً."); return; }
+              ok(acc.join("\n"));
+              return;
+            }
+            var pageNo = i + 1;
+            trStatus("⏳ جارٍ قراءة صفحة " + pageNo + " من " + lim + "…");
+            doc.getPage(pageNo).then(function (pg) { return pg.getTextContent(); }).then(function (tc) {
+              var out = "", j;
+              for (j = 0; j < tc.items.length; j++) out += (tc.items[j] && tc.items[j].str ? tc.items[j].str : "") + (tc.items[j] && tc.items[j].hasEOL ? "\n" : " ");
+              acc.push(out.replace(/[ \t]+/g, " "));
               i++; next();
-            }, function () { i++; next(); });
+            }, function () { failedPages.push(pageNo); i++; next(); });
           };
           next();
         }, function () { fail("الملف تالف أو مقفل بكلمة مرور"); });
@@ -14279,12 +14286,26 @@ function trDocReadPdf(f, ok, fail) { // PDF: pdf.js إصدار قديم متوا
     r.readAsArrayBuffer(f);
   }, fail);
 }
-function trDocEnsureLib(url, label, cb, fail) { // تحميل مكتبة قراءة عند أول استخدام فقط (نفس نمط محرك التصوير)
+var trDocLibLoads = {};
+function trDocEnsureLib(url, label, cb, fail) { // مشاركة التحميل الجاري ومنع إدراج المكتبة مرتين
+  var key = String(url), entry = trDocLibLoads[key];
+  if (entry && entry.state === "loaded") { try { cb(); } catch (eC0) { fail("خطأ غير متوقع في " + label); } return; }
+  if (entry && entry.state === "loading") { entry.waiters.push({ cb: cb, fail: fail, label: label }); return; }
+  entry = trDocLibLoads[key] = { state: "loading", waiters: [{ cb: cb, fail: fail, label: label }] };
   trStatus("⏳ تحميل " + label + " (أول مرة فقط)…");
   var s = document.createElement("script");
-  s.src = url;
-  s.onload = function () { try { cb(); } catch (eC) { fail("خطأ غير متوقع في " + label); } };
-  s.onerror = function () { fail("تعذّر تنزيل " + label + " — تحقق من الاتصال ثم أعد المحاولة"); };
+  s.src = key;
+  s.onload = function () {
+    entry.state = "loaded";
+    var w = entry.waiters.slice(0), i;
+    entry.waiters = [];
+    for (i = 0; i < w.length; i++) { try { w[i].cb(); } catch (eC) { try { w[i].fail("خطأ غير متوقع في " + w[i].label); } catch (eF) {} } }
+  };
+  s.onerror = function () {
+    var w = entry.waiters.slice(0), i;
+    delete trDocLibLoads[key];
+    for (i = 0; i < w.length; i++) { try { w[i].fail("تعذّر تنزيل " + w[i].label + " — تحقق من الاتصال ثم أعد المحاولة"); } catch (eF2) {} }
+  };
   document.head.appendChild(s);
 }
 function trDocShow(t) { // عرض خفيف بلا تحليل قاموسي ثقيل — مناسب للنصوص الطويلة والأجهزة الضعيفة
@@ -14293,16 +14314,33 @@ function trDocShow(t) { // عرض خفيف بلا تحليل قاموسي ثقي
   if (o) { o.className = "tr-out"; o.textContent = t; }
   try { var b = el("trBreak"); if (b) b.style.display = "none"; } catch (eB) {}
 }
-function trDocTranslate(txt, name) { // تقسيم + ترجمة تسلسلية مع عرض تدريجي
+function trDocSplitChunks(text, max) { // حافظ على حدود الفقرات عند تجميع الترجمة
+  var paras = String(text || "").replace(/\r\n?/g, "\n").split(/\n\s*\n/);
+  var out = [], buf = "", i, p, pieces, j;
+  for (i = 0; i < paras.length; i++) {
+    p = paras[i].replace(/^\s+|\s+$/g, "");
+    if (!p) continue;
+    if (p.length > max) {
+      if (buf) { out.push(buf); buf = ""; }
+      pieces = trSplitChunks(p, max);
+      for (j = 0; j < pieces.length; j++) out.push(pieces[j]);
+    } else if (!buf) buf = p;
+    else if ((buf + "\n\n" + p).length <= max) buf += "\n\n" + p;
+    else { out.push(buf); buf = p; }
+  }
+  if (buf) out.push(buf);
+  return out;
+}
+function trDocTranslate(txt, name) { // تقسيم على حدود الفقرات ثم ترجمة تسلسلية
   var CHUNK = 1100;
-  var parts = trSplitChunks(txt, CHUNK), i = 0, acc = [];
+  var parts = trDocSplitChunks(txt, CHUNK), i = 0, acc = [];
   var gen = ++trState.gen; // يُلغى تلقائياً إن بدأ المستخدم ترجمة جديدة
   if (!parts.length) { trDocEnd(); trStatus("✗ المستند فارغ", true); return; }
   var next = function () {
     if (gen !== trState.gen) { trDocEnd(); return; }
     if (i >= parts.length) {
       trDocEnd();
-      var full = trClean(acc.join(" "));
+      var full = acc.join("\n\n").replace(/\n{3,}/g, "\n\n");
       if (!full) { trStatus("✗ لم تُترجم أي جزئية — تحقق من الاتصال ثم أعد المحاولة", true); return; }
       trDocShow(full);
       try { trHistSave(trClean(txt).slice(0, 1500), full, trState.src + ">" + trState.dst, "doc"); } catch (eH) {}
@@ -14313,11 +14351,11 @@ function trDocTranslate(txt, name) { // تقسيم + ترجمة تسلسلية �
     trDocChunk(parts[i], 0, function (t) {
       if (gen !== trState.gen) { trDocEnd(); return; }
       acc.push(t); i++;
-      trDocShow(trClean(acc.join(" "))); // عرض تدريجي مع كل جزء
+      trDocShow(acc.join("\n\n").replace(/\n{3,}/g, "\n\n")); // عرض تدريجي مع فواصل الفقرات
       next();
     }, function () {
       trDocEnd();
-      if (acc.length) { trDocShow(trClean(acc.join(" "))); trStatus("✗ توقفت الترجمة عند الجزء " + (i + 1) + "/" + parts.length + " — انقطع الاتصال (عرضتُ ما اكتمل — أعد المحاولة لإكمال الباقي)", true); }
+      if (acc.length) { trDocShow(acc.join("\n\n").replace(/\n{3,}/g, "\n\n")); trStatus("✗ توقفت الترجمة عند الجزء " + (i + 1) + "/" + parts.length + " — انقطع الاتصال (عرضتُ ما اكتمل — أعد المحاولة لإكمال الباقي)", true); }
       else trStatus("✗ تعذّر الوصول لخدمة الترجمة — تحقق من اتصال الإنترنت ثم أعد المحاولة", true);
     });
   };
