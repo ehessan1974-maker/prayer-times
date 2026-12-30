@@ -1,15 +1,16 @@
 {
-  "appVersion": "26.58",
+  "appVersion": "26.59",
   "htmlUrl": "https://raw.githubusercontent.com/ehessan1974-maker/prayer-times/main/prayer-times.html",
-  "apkUrl": "https://github.com/ehessan1974-maker/prayer-times/releases/download/v26.58/prayer-times-v26.58.apk",
-  "apkSizeMB": "3.99",
+  "apkUrl": "https://github.com/ehessan1974-maker/prayer-times/releases/download/v26.59/prayer-times-v26.59.apk",
+  "apkSizeMB": "",
   "releasedAt": "2026-12-30",
   "changelog": [
+    "🤲 إصلاح جدولة الدعاء بعد الأذان: يبقى مجدولاً إذا تمت مزامنة التطبيق بعد الأذان وقبل موعد الدعاء، ويعمل مستقلاً عن خيار صوت الأذان.",
     "📝 إصلاحات شاملة لقسم المترجم: منع تداخل طلبات الترجمة القديمة وتثبيت اللغات أثناء الترجمة.",
     "📚 تحسين سلامة القاموس وسجل الترجمات وحفظهما وحذف العناصر منهما بصورة صحيحة.",
     "📄 تحسين ترجمة المستندات وملفات PDF، ومعالجة الإلغاء والفشل دون إظهار ترجمة جزئية على أنها مكتملة.",
     "🔎 تحسين مسار OCR للصور مع طلب موافقة المستخدم قبل إرسال الصور إلى الخدمة الخارجية.",
     "✅ تم اختبار APK الإصدار 26.58 على جهاز Android، والتحقق من توقيعه وتطابق رقم الإصدار داخل التطبيق."
   ],
-  "version": "26.58"
+  "version": "26.59"
 }
