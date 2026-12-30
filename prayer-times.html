@@ -11533,7 +11533,7 @@ function trLightAr(s) {
 })();
 
 // ===== خرائط المعاني الكاملة (لوضع القاموس) + الطبقة المفتوحة — v26.20 =====
-var trAllA = {}, trAllE = {}, trOpenA = null, trOpenE = null, trOpenReady = false;
+var trAllA = {}, trAllAT = {}, trAllE = {}, trOpenA = null, trOpenE = null, trOpenReady = false;
 (function trBuildAll() {
   try {
     var arr = TR_DICT_STR.split(","), i, pr, a, e;
@@ -11542,6 +11542,12 @@ var trAllA = {}, trAllE = {}, trOpenA = null, trOpenE = null, trOpenReady = fals
       if (pr.length !== 2) continue;
       a = trNormAr(pr[0]); e = trNormEn(pr[1]);
       if (!a || !e) continue;
+      // احتفظ بتهجئة العربية الدقيقة أيضاً: trNormAr يدمج ة/ه وقد يخلط «كرة» مع «كره».
+      var at = trLightAr(pr[0]);
+      if (at) {
+        if (!trAllAT[at]) trAllAT[at] = [];
+        if (trAllAT[at].indexOf(e) === -1) trAllAT[at].push(e);
+      }
       if (!trAllA[a]) trAllA[a] = [];
       if (trAllA[a].indexOf(e) === -1) trAllA[a].push(e);
       if (!trAllE[e]) trAllE[e] = [];
@@ -12542,8 +12548,11 @@ function trDefLookup() { // v26.30: المعاني تُعرض داخل خانة 
   var lq = isAr ? trLightAr(q) : trNormEn(q);
   var nq = isAr ? trNormAr(q) : lq;
   trOpenEnsure();
-  var cands = [nq];
-  if (isAr) {
+  var exactAr = isAr ? trLightAr(q) : "";
+  var hasExactAr = !!(isAr && trAllAT[exactAr]);
+  // عند وجود تطابق عربي دقيق لا نضيف المفتاح المدمج ة=ه، منعاً لخلط معاني كلمات مختلفة.
+  var cands = hasExactAr ? [exactAr] : [nq];
+  if (isAr && !hasExactAr) {
     var p, s2, b2;
     for (p = 0; p < TR_AR_PRE.length; p++) {
       if (nq.indexOf(TR_AR_PRE[p]) === 0 && nq.length > TR_AR_PRE[p].length + 1) {
@@ -12572,8 +12581,9 @@ function trDefLookup() { // v26.30: المعاني تُعرض داخل خانة 
     if (!k) continue;
     if (isAr) {
       if (trUserData.length && (trUAE[k] || trUAEph[k])) trDefPush(senses, seen, trUAE[k] || trUAEph[k], "user");
-      if (trAllA[k]) trDefPush(senses, seen, trAllA[k].join("/"), "base");
-      if (trOpenA[k]) trDefPush(senses, seen, trOpenA[k].join("/"), "open");
+      if (trAllAT[k]) trDefPush(senses, seen, trAllAT[k].join("/"), "base");
+      else if (!hasExactAr && trAllA[k]) trDefPush(senses, seen, trAllA[k].join("/"), "base");
+      if (!hasExactAr && trOpenA[k]) trDefPush(senses, seen, trOpenA[k].join("/"), "open");
     } else {
       if (trUserData.length && (trUEA[k] || trUEAph[k])) trDefPush(senses, seen, trUEA[k] || trUEAph[k], "user");
       if (trAllE[k]) trDefPush(senses, seen, trAllE[k].join("/"), "base");
