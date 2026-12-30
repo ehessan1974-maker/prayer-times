@@ -35,7 +35,7 @@ public class AlarmScheduler {
             long now = System.currentTimeMillis();
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject a = arr.getJSONObject(i);
-                if (a.optLong("triggerAtMs", 0) > now + 5000) {
+                // لا تُسقط المنبهات القريبة (مثل الدعاء بعد الأذان) لمجرد أنها خلال 5 ثوانٍ؛\n                // AlarmManager يستطيع تنفيذ الموعد القريب فوراً، أما الماضي فيُستبعد.\n                if (a.optLong("triggerAtMs", 0) > now) {
                     future.add(a);
                     codes.add(String.valueOf(a.optInt("requestCode", (int) (a.optLong("triggerAtMs") % 100000))));
                 }
