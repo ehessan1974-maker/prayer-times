@@ -14171,18 +14171,15 @@ function trOcrPrepare(file, ok, fail) { // v26.46: تصغير الصور الض�
 }
 function trOcrEnsureLib(cb, fail) {
   if (window.Tesseract && Tesseract.recognize) { cb(); return; }
-  // v26.46: محرك التعرف يحتاج WebAssembly — متصفحات قديمة جداً (WebView قبل 2017) لا تدعمه
-  // v26.47: بدل التوقف برسالة خطأ نمرّر السبب للمسار الاحتياطي (خدمة النسخ عبر الإنترنت)
+  // محرك التعرف يحتاج WebAssembly — متصفحات قديمة جداً قد لا تدعمه
   if (typeof WebAssembly === "undefined") {
     fail && fail("متصفح هذا الجهاز قديم لقارئ النص المحلي");
     return;
   }
-  trStatus("⏳ تحميل محرك التعرف على النص (أول مرة فقط)…");
-  var s = document.createElement("script");
-  s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
-  s.onload = function () { try { cb(); } catch (eC) { fail && fail("حدث خطأ غير متوقع في تشغيل المحرك المحلي"); } };
-  s.onerror = function () { fail && fail("تعذّر تنزيل محرك القراءة المحلي"); };
-  document.head.appendChild(s);
+  trDocEnsureLib("https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js", "محرك التعرف على النص", function () {
+    if (window.Tesseract && Tesseract.recognize) cb();
+    else if (fail) fail("لم يكتمل تحميل محرك القراءة المحلي");
+  }, function (why) { if (fail) fail(why || "تعذّر تنزيل محرك القراءة المحلي"); });
 }
 
 // ===== v26.48: «📄 مستند» — ترجمة ملف كامل (TXT / DOCX / PDF) من داخل المترجم =====
@@ -14260,9 +14257,9 @@ function trDocReadPdf(f, ok, fail) { // PDF: قراءة صفحة صفحة بحد
       try {
         pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/legacy/build/pdf.worker.min.js";
         pdfjsLib.getDocument({ data: new Uint8Array(r.result) }).promise.then(function (doc) {
-          var n = doc.numPages, MAXP = 60, lim = Math.min(n, MAXP);
-          if (n > MAXP) trStatus("⏳ مستند كبير (" + n + " صفحة) — ستُقرأ أول " + MAXP + " صفحة فقط");
-          var i = 0, acc = [], failedPages = [];
+          var n = doc.numPages, MAXP = 60;
+          if (n > MAXP) { fail("المستند يحتوي على " + n + " صفحة، بينما الحد الحالي 60 صفحة. لم أبدأ الترجمة كي لا أقدّم جزءاً منه على أنه المستند كاملاً؛ قسّمه إلى ملفات أصغر ثم أعد المحاولة."); return; }
+          var lim = n, i = 0, acc = [], failedPages = [];
           var next = function () {
             if (i >= lim) {
               if (failedPages.length) { fail("تعذّرت قراءة الصفحة/الصفحات " + failedPages.join("، ") + "؛ أوقفت الترجمة كي لا أعرض مستنداً ناقصاً على أنه مكتمل. أعد المحاولة أو استخرج هذه الصفحات يدوياً."); return; }
