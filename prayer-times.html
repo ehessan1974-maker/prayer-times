@@ -14334,10 +14334,10 @@ function trDocSplitChunks(text, max) { // حافظ على حدود الفقرا�
 function trDocTranslate(txt, name) { // تقسيم على حدود الفقرات ثم ترجمة تسلسلية
   var CHUNK = 1100;
   var parts = trDocSplitChunks(txt, CHUNK), i = 0, acc = [];
-  var gen = ++trState.gen; // يُلغى تلقائياً إن بدأ المستخدم ترجمة جديدة
+  var gen = ++trState.gen, srcLang = trState.src, dstLang = trState.dst; // تثبيت الاتجاه طوال المستند
   if (!parts.length) { trDocEnd(); trStatus("✗ المستند فارغ", true); return; }
   var next = function () {
-    if (gen !== trState.gen) { trDocEnd(); return; }
+    if (gen !== trState.gen) return;
     if (i >= parts.length) {
       trDocEnd();
       var full = acc.join("\n\n").replace(/\n{3,}/g, "\n\n");
@@ -14349,30 +14349,31 @@ function trDocTranslate(txt, name) { // تقسيم على حدود الفقرا�
     }
     trStatus("📄 جارٍ ترجمة «" + name + "» — الجزء " + (i + 1) + " من " + parts.length + "…");
     trDocChunk(parts[i], 0, function (t) {
-      if (gen !== trState.gen) { trDocEnd(); return; }
+      if (gen !== trState.gen) return;
       acc.push(t); i++;
       trDocShow(acc.join("\n\n").replace(/\n{3,}/g, "\n\n")); // عرض تدريجي مع فواصل الفقرات
       next();
     }, function () {
+      if (gen !== trState.gen) return;
       trDocEnd();
       if (acc.length) { trDocShow(acc.join("\n\n").replace(/\n{3,}/g, "\n\n")); trStatus("✗ توقفت الترجمة عند الجزء " + (i + 1) + "/" + parts.length + " — انقطع الاتصال (عرضتُ ما اكتمل — أعد المحاولة لإكمال الباقي)", true); }
       else trStatus("✗ تعذّر الوصول لخدمة الترجمة — تحقق من اتصال الإنترنت ثم أعد المحاولة", true);
-    });
+    }, srcLang, dstLang);
   };
   next();
 }
-function trDocChunk(text, attempt, ok, fail) { // جزء واحد: تجربة المصادر كلها بدءاً بآخر مصدر ناجح ثم إعادة كاملة واحدة
+function trDocChunk(text, attempt, ok, fail, srcLang, dstLang) { // جزء واحد: تجربة المصادر مع اتجاه ثابت
   var base = trState.lastSrcIdx || 0, order = [], k, pos = 0;
   for (k = 0; k < TR_SOURCES.length; k++) order.push((base + k) % TR_SOURCES.length);
   var tryPos = function () {
     if (pos >= order.length) {
-      if (attempt < 1) { setTimeout(function () { trDocChunk(text, attempt + 1, ok, fail); }, 1800); return; }
+      if (attempt < 1) { setTimeout(function () { trDocChunk(text, attempt + 1, ok, fail, srcLang, dstLang); }, 1800); return; }
       fail(); return;
     }
     var idx = order[pos];
     trTranslateChunked(text, TR_SOURCES[idx], function (t) {
       if (trClean(t)) { trState.lastSrcIdx = idx; ok(t); } else { pos++; tryPos(); }
-    }, function () { pos++; tryPos(); });
+    }, function () { pos++; tryPos(); }, srcLang, dstLang);
   };
   tryPos();
 }
