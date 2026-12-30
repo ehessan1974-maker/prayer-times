@@ -2,7 +2,7 @@
   "appVersion": "26.59",
   "htmlUrl": "https://raw.githubusercontent.com/ehessan1974-maker/prayer-times/main/prayer-times.html",
   "apkUrl": "https://github.com/ehessan1974-maker/prayer-times/releases/download/v26.59/prayer-times-v26.59.apk",
-  "apkSizeMB": "",
+  "apkSizeMB": "3.99",
   "releasedAt": "2026-12-30",
   "changelog": [
     "🤲 إصلاح جدولة الدعاء بعد الأذان: يبقى مجدولاً إذا تمت مزامنة التطبيق بعد الأذان وقبل موعد الدعاء، ويعمل مستقلاً عن خيار صوت الأذان.",
