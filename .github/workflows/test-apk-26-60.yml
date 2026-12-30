@@ -43,8 +43,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP_VERSION=$(python3 -c 'import re; s=open("app/build.gradle", encoding="utf-8").read(); print(re.search(r"versionName\\s+\\"([^\\"]+)\\"", s).group(1))')
-          HTML_VERSION=$(python3 -c 'import re; s=open("prayer-times.html", encoding="utf-8").read(); print(re.search(r"var CURRENT_APP_VERSION\\s*=\\s*\\"([0-9.]+)\\"", s).group(1))')
+          APP_VERSION=$(python3 -c 's=open("app/build.gradle", encoding="utf-8").read(); print(next(x.split("\\\"")[1] for x in s.splitlines() if "versionName" in x))')
+          HTML_VERSION=$(python3 -c 's=open("prayer-times.html", encoding="utf-8").read(); line=next(x for x in s.splitlines() if x.startswith("var CURRENT_APP_VERSION =")); print(line.split("\\\"")[1])')
+          echo "Gradle version: $APP_VERSION"
+          echo "HTML version: $HTML_VERSION"
           echo "Gradle version: $APP_VERSION"
           echo "HTML version: $HTML_VERSION"
           test "$APP_VERSION" = "26.60"
