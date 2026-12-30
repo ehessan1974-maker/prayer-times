@@ -10452,6 +10452,14 @@ function trCopyOut() {
   var t = trOutPlain() || "";
   if (!trClean(t)) return;
   var done = function () { trToast("✓ تم النسخ"); };
+  // WebView قديم لا يوفّر Clipboard API؛ استخدم جسر Android الأصلي عند توفره.
+  try {
+    if (window.AndroidPrayer && typeof AndroidPrayer.copyText === "function") {
+      AndroidPrayer.copyText(t);
+      done();
+      return;
+    }
+  } catch (eN) {}
   try {
     if (navigator.clipboard && navigator.clipboard.writeText) {
       navigator.clipboard.writeText(t).then(done, function () { trCopyFallback(t, done); });
