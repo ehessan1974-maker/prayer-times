@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: test-apk-26-60
+  group: test-apk-26-60-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
