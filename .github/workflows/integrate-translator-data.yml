@@ -1,0 +1,66 @@
+name: Integrate translator data
+on:
+  push:
+    branches:
+      - integrate-translator-data
+    paths:
+      - .github/workflows/integrate-translator-data.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  copy-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout integration branch
+        uses: actions/checkout@v4
+        with:
+          ref: integrate-translator-data
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download source data and copy without changing source repository
+        run: |
+          set -euo pipefail
+          mkdir -p translator-data
+          curl -fL --retry 3 https://codeload.github.com/ehessan1974-maker/prayer-times-data/tar.gz/refs/heads/main -o /tmp/translator-data.tar.gz
+          mkdir -p /tmp/translator-data-src
+          tar -xzf /tmp/translator-data.tar.gz -C /tmp/translator-data-src --strip-components=1
+          cp -a /tmp/translator-data-src/d /tmp/translator-data-src/r /tmp/translator-data-src/manifest.json translator-data/
+          test -f translator-data/manifest.json
+          test -d translator-data/d
+          test -d translator-data/r
+          echo "Copied files:"
+          find translator-data -type f | wc -l
+          du -sh translator-data
+      - name: Point both web and Android-bundled translator pages to integrated data with legacy fallback
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          files = [Path("prayer-times.html"), Path("app/src/main/assets/prayer-times.html")]
+          old1 = '"https://cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times-data@main/",'
+          old2 = '"https://raw.githubusercontent.com/ehessan1974-maker/prayer-times-data/main/"'
+          new = '''"https://cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times@main/translator-data/",
+            "https://raw.githubusercontent.com/ehessan1974-maker/prayer-times/main/translator-data/",
+            "https://cdn.jsdelivr.net/gh/ehessan1974-maker/prayer-times-data@main/",
+            "https://raw.githubusercontent.com/ehessan1974-maker/prayer-times-data/main/"'''
+          for path in files:
+              text = path.read_text(encoding="utf-8")
+              if old1 not in text or old2 not in text:
+                  raise SystemExit(f"Expected translator base URLs not found exactly in {path}")
+              text = text.replace(old1 + "\n  " + old2, new, 1)
+              path.write_text(text, encoding="utf-8")
+          PY
+      - name: Validate copy and URL configuration
+        run: |
+          set -euo pipefail
+          test "$(find translator-data -type f | wc -l)" -ge 900
+          grep -q 'prayer-times@main/translator-data/' prayer-times.html
+          grep -q 'prayer-times-data@main/' prayer-times.html
+          grep -q 'prayer-times@main/translator-data/' app/src/main/assets/prayer-times.html
+          git status --short
+      - name: Commit integrated data on branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add translator-data prayer-times.html app/src/main/assets/prayer-times.html
+          git commit -m "Integrate translator dictionaries with legacy fallback"
+          git push origin integrate-translator-data
