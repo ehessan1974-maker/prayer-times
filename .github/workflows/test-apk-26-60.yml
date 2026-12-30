@@ -43,8 +43,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APP_VERSION=$(grep -oP 'versionName\s+"\K[^"]+' app/build.gradle | head -1)
-          HTML_VERSION=$(grep -oP 'var CURRENT_APP_VERSION\s*=\s*"\K[0-9.]+' prayer-times.html | head -1)
+          APP_VERSION=$(python3 -c 'import re; s=open("app/build.gradle", encoding="utf-8").read(); print(re.search(r"versionName\\s+\\"([^\\"]+)\\"", s).group(1))')
+          HTML_VERSION=$(python3 -c 'import re; s=open("prayer-times.html", encoding="utf-8").read(); print(re.search(r"var CURRENT_APP_VERSION\\s*=\\s*\\"([0-9.]+)\\"", s).group(1))')
+          echo "Gradle version: $APP_VERSION"
+          echo "HTML version: $HTML_VERSION"
           test "$APP_VERSION" = "26.60"
           test "$HTML_VERSION" = "$APP_VERSION"
           cp prayer-times.html app/src/main/assets/prayer-times.html
