@@ -15,6 +15,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pages: write
+      id-token: write
 
     steps:
       - name: تنزيل المستودع
@@ -108,3 +110,50 @@ jobs:
           name: v${{ steps.ver.outputs.ver }} — تطبيق مواقيت الصلاة للأندرويد
           body: بناء آلي من مستودع prayer-times — واجهة الويب وAndroid موحّدة الإصدار.
           files: prayer-times-v*.apk
+
+      # نشر الموقع وملف APK ضمن GitHub Pages لتجاوز تحويل التنزيل إلى release-assets.
+      - name: تجهيز نسخة APK وبيانات الإصدار لموقع Pages
+        shell: bash
+        run: |
+          set -euo pipefail
+          V="${{ steps.ver.outputs.ver }}"
+          mkdir -p public
+          cp "prayer-times-v${V}.apk" "public/prayer-times-v${V}.apk"
+          cp "prayer-times-v${V}.apk" "public/prayer-times.apk"
+          APK_SHA256=$(sha256sum "prayer-times-v${V}.apk" | awk '{print $1}')
+          APK_SIZE_MB=$(awk -v s="$(stat -c%s "prayer-times-v${V}.apk")" 'BEGIN { printf "%.2f", s/1048576 }')
+          jq --arg v "$V" \
+             --arg url "https://ehessan1974-maker.github.io/prayer-times/public/prayer-times-v${V}.apk" \
+             --arg size "$APK_SIZE_MB" \
+             --arg sha "$APK_SHA256" \
+             '.appVersion=$v | .version=$v | .apkUrl=$url | .apkSizeMB=$size | .apkSha256=$sha' \
+             version.json > version.json.tmp
+          mv version.json.tmp version.json
+
+      - name: إعداد GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: بناء موقع Jekyll
+        uses: actions/jekyll-build-pages@v1
+        with:
+          source: .
+          destination: ./_site
+
+      - name: إرفاق ملفات الموقع للنشر
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./_site
+
+  deploy-pages:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: نشر الموقع وملف APK
+        id: deployment
+        uses: actions/deploy-pages@v4
