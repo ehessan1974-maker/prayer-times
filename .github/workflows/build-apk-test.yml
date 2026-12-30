@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - translator-review-fixes
+      - fix-intermittent-post-adhan-dua
 
 permissions:
   contents: read
@@ -93,9 +94,9 @@ jobs:
       - name: Upload test APK (no GitHub Release)
         uses: actions/upload-artifact@v4
         with:
-          name: prayer-times-v26.58-test-apk
+          name: prayer-times-v26.59-test-apk
           path: |
-            prayer-times-v26.58.apk
-            prayer-times-v26.58.apk.sha256
+            prayer-times-v26.59.apk
+            prayer-times-v26.59.apk.sha256
           if-no-files-found: error
           retention-days: 14
