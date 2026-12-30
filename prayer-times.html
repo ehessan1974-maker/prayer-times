@@ -14093,7 +14093,7 @@ function trOcrApply(txt) { // v26.47: توحيد مسار النجاح (محلي
 }
 function trOcrFallback(dataUrl, why) { // إرسال خارجي يتطلب موافقة صريحة؛ يبقى OCR المحلي هو المسار الأول
   var allowRemote = false;
-  try { allowRemote = confirm("تعذّر استخراج النص محلياً.\n\nهل تسمح بإرسال صورة المستند إلى خدمة OCR.space الخارجية عبر الإنترنت لمحاولة استخراج النص؟\n\nلن تُرسل الصورة إذا اخترت «إلغاء»."); } catch (eConsent) { allowRemote = false; }
+  try { allowRemote = confirm("تعذّر استخراج النص محلياً.\n\nهل تسمح بإرسال صورة المستند إلى خدمة OCR.space الخارجية عبر الإنترنت لمحاولة استخراج النص؟\nتستخدم الخدمة مفتاحاً تجريبياً عاماً مضمّناً في التطبيق وقد تكون له حدود استخدام.\n\nلن تُرسل الصورة إذا اخترت «إلغاء»."); } catch (eConsent) { allowRemote = false; }
   if (!allowRemote) { trOcrBusy = false; trStatus("تم إلغاء الإرسال الخارجي. بقيت الصورة على جهازك؛ يمكنك المحاولة مجدداً أو إدخال النص يدوياً.", true); return; }
   trOcrBusy = true;
   trStatus("⏳ " + (why || "لم يكتمل النسخ المحلي") + " — جارٍ تجربة خدمة النسخ عبر الإنترنت…");
