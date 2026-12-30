@@ -6815,18 +6815,29 @@ function buildDayNativeAlarms(tObj, dayOffset, notifShift, nowMs, rc) {
       }
     }
 
+    // جدولة الأذان فقط إذا كان موعد الصلاة لم يأتِ بعد.
     if (prayerMs > nowMs) {
       if (isSunrise && set.alarm) {
           out.push({ triggerAtMs: prayerMs, audioFile: "shorouq.mp3", title: "☀️ حان وقت شروق الشمس", text: "شروق الشمس", notifId: 4000 + notifShift + i, requestCode: rc.v++ });
       } else if (!isSunrise && set.adhan) {
           var adhanTitle = "🕌 حان وقت صلاة " + prayerName + " - الأذان";
           out.push({ triggerAtMs: prayerMs, audioFile: "adhan.mp3", title: adhanTitle, text: "الأذان", notifId: 4000 + notifShift + i, requestCode: rc.v++ });
-          if (set.dua) {
-            var duaMs = prayerMs + 210000;
-            if (duaMs > nowMs) {
-              out.push({ triggerAtMs: duaMs, audioFile: "duaAudio.mp3", title: "🤲 الدعاء بعد الأذان - صلاة " + prayerName, text: "الدعاء بعد الأذان", notifId: 4500 + notifShift + i, requestCode: rc.v++ });
-            }
-          }
+      }
+    }
+    // مهم: لا نربط جدولة الدعاء بكون موعد الصلاة في المستقبل.
+    // المزامنة قد تحدث بعد الأذان (وتلغي المنبهات السابقة)، لذا يجب إعادة
+    // جدولة الدعاء ما دام موعده +3:30 دقائق لم يمر، حتى لو مرّ وقت الصلاة.
+    if (!isSunrise && set.adhan && set.dua) {
+      var duaMs = prayerMs + 210000;
+      if (duaMs > nowMs) {
+        out.push({
+          triggerAtMs: duaMs,
+          audioFile: "duaAudio.mp3",
+          title: "🤲 الدعاء بعد الأذان - صلاة " + prayerName,
+          text: "الدعاء بعد الأذان",
+          notifId: 4500 + notifShift + i,
+          requestCode: rc.v++
+        });
       }
     }
 
