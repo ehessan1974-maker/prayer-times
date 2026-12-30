@@ -10289,6 +10289,104 @@ function trOutReset() {
   trStatus("");
 }
 
+// إدخال صوتي للمترجم: جسر Android أولاً، ثم Web Speech API في المتصفحات الداعمة.
+var trMicOn = false, trMicGen = 0, trMicRecognition = null;
+function trMicSetUi(on) {
+  trMicOn = !!on;
+  var b = el("trMicBtn");
+  if (b) { b.className = "tr-act" + (trMicOn ? " rec" : ""); b.textContent = trMicOn ? "⏹ إيقاف التسجيل" : "🎤 صوت"; }
+}
+function trMicToggle() {
+  if (trMicOn) { trMicStop(); return; }
+  var inp = el("trInput");
+  if (!inp) return;
+  var gen = ++trMicGen;
+  trMicSetUi(true);
+  if (window.AndroidPrayer && typeof AndroidPrayer.startSpeechInput === "function") {
+    try {
+      AndroidPrayer.startSpeechInput(trState.src === "ar" ? "ar-SA" : "en-US", "trMicBridge");
+      trToast("🎤 تحدث الآن…");
+      return;
+    } catch (eN) {
+      trMicSetUi(false);
+      trToast("تعذر تشغيل ميكروفون التطبيق: " + (eN.message || eN));
+      return;
+    }
+  }
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) {
+    trMicSetUi(false);
+    trToast(location.protocol === "file:" ? "الإدخال الصوتي في المتصفح يحتاج اتصالاً آمناً (HTTPS) أو نسخة التطبيق." : "هذا المتصفح لا يدعم التعرف الصوتي؛ جرّب Chrome أو نسخة التطبيق.");
+    return;
+  }
+  try {
+    var rec = new SR();
+    trMicRecognition = rec;
+    rec.lang = trState.src === "ar" ? "ar-SA" : "en-US";
+    rec.continuous = false;
+    rec.interimResults = true;
+    rec.onresult = function (ev) {
+      if (gen !== trMicGen || !trMicOn) return;
+      var finalText = "", interim = "";
+      for (var i = ev.resultIndex || 0; i < ev.results.length; i++) {
+        var item = ev.results[i];
+        if (item.isFinal) finalText += item[0].transcript;
+        else interim += item[0].transcript;
+      }
+      var spoken = finalText || interim;
+      if (spoken) {
+        inp.value = spoken;
+        inp.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    };
+    rec.onerror = function (ev) {
+      if (gen !== trMicGen) return;
+      trMicSetUi(false); trMicRecognition = null;
+      if (ev && ev.error !== "no-speech" && ev.error !== "aborted") trToast("تعذر التعرف على الصوت: " + ev.error);
+    };
+    rec.onend = function () {
+      if (gen !== trMicGen) return;
+      trMicSetUi(false); trMicRecognition = null;
+    };
+    rec.start();
+    trToast("🎤 تحدث الآن…");
+  } catch (eB) {
+    trMicSetUi(false); trMicRecognition = null;
+    trToast("تعذر بدء التسجيل: " + (eB.message || eB));
+  }
+}
+function trMicBridge(raw) {
+  if (!trMicOn) return;
+  var data = raw;
+  try { if (typeof raw === "string") data = JSON.parse(raw); } catch (eJ) { data = null; }
+  if (!data) return;
+  if (data.type === "partial" || data.type === "final") {
+    var inp = el("trInput");
+    if (inp && data.text) {
+      inp.value = data.text;
+      try { inp.dispatchEvent(new Event("input", { bubbles: true })); } catch (eI) {}
+    }
+    if (data.type === "final") trMicSetUi(false);
+  } else if (data.type === "error") {
+    // عند طلب إذن الميكروفون يرسل الجسر تنبيهاً أولياً ثم يعيد المحاولة بعد موافقة المستخدم.
+    if (String(data.text || "").indexOf("إذن الميكروفون") >= 0) {
+      trToast("يرجى السماح باستخدام الميكروفون.");
+      return;
+    }
+    trMicSetUi(false);
+    trToast(data.text || "تعذر التعرف على الصوت");
+  }
+}
+function trMicStop() {
+  trMicGen++;
+  trMicSetUi(false);
+  if (trMicRecognition) {
+    try { trMicRecognition.onresult = trMicRecognition.onerror = trMicRecognition.onend = null; trMicRecognition.stop(); } catch (eR) {}
+    trMicRecognition = null;
+  }
+  try { if (window.AndroidPrayer && typeof AndroidPrayer.stopSpeechInput === "function") AndroidPrayer.stopSpeechInput(); } catch (eA) {}
+}
+
 function trKey(e) { try { if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || e.keyCode === 10 || e.keyCode === 13)) { e.preventDefault(); trTranslate(true); } } catch (e2) {} }
 
 function trApplyDir() {
