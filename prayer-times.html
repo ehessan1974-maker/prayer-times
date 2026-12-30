@@ -12548,7 +12548,7 @@ function trDefLookup() { // v26.30: المعاني تُعرض داخل خانة 
   var lq = isAr ? trLightAr(q) : trNormEn(q);
   var nq = isAr ? trNormAr(q) : lq;
   trOpenEnsure();
-  var exactAr = isAr ? trLightAr(q) : "";
+  var exactAr = isAr ? trLightAr(q).replace(/[^\u0600-\u06FF0-9\s]/g, " ").replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "") : "";
   var hasExactAr = !!(isAr && trAllAT[exactAr]);
   // عند وجود تطابق عربي دقيق لا نضيف المفتاح المدمج ة=ه، منعاً لخلط معاني كلمات مختلفة.
   var cands = hasExactAr ? [exactAr] : [nq];
