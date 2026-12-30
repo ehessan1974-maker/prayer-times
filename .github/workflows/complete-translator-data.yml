@@ -1,0 +1,119 @@
+name: Complete translator data integration
+
+on:
+  push:
+    branches:
+      - integrate-translator-data-complete-20261230
+
+permissions:
+  contents: write
+
+concurrency:
+  group: translator-data-integration
+  cancel-in-progress: false
+
+jobs:
+  sync-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout application branch
+        uses: actions/checkout@v4
+        with:
+          ref: integrate-translator-data-complete-20261230
+          fetch-depth: 0
+
+      - name: Checkout complete dictionary source
+        uses: actions/checkout@v4
+        with:
+          repository: ehessan1974-maker/prayer-times-data
+          ref: main
+          path: _translator_source
+
+      - name: Copy complete data and synchronize manifest counts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s _translator_source/manifest.json
+          rm -rf translator-data
+          mkdir -p translator-data
+          cp -a _translator_source/. translator-data/
+          rm -rf translator-data/.git
+
+          python3 - <<'PY'
+          import json, pathlib, re, sys
+
+          root = pathlib.Path(".")
+          data = root / "translator-data"
+          manifest = json.loads((data / "manifest.json").read_text(encoding="utf-8"))
+          groups = manifest.get("groups", {})
+          if len(groups) != 18:
+              raise SystemExit(f"Expected 18 dictionary groups, found {len(groups)}")
+
+          html_paths = [root / "prayer-times.html", root / "app/src/main/assets/prayer-times.html"]
+          for path in html_paths:
+              if not path.is_file():
+                  raise SystemExit(f"Required application file missing: {path}")
+              content = path.read_text(encoding="utf-8")
+              match = re.search(r'var M_FILES = "([^"]+)";', content)
+              if not match:
+                  raise SystemExit(f"M_FILES declaration not found in {path}")
+              expected = set()
+              for segment in match.group(1).split("|"):
+                  key, letters = segment.split(":", 1)
+                  directory, group = key.split("/", 1)
+                  for letter in letters:
+                      expected.add(f"{directory}/{group}/{letter}.txt")
+              missing_groups = sorted(set(re.findall(r'id: "([^"]+)"', content[content.find("var M_GROUPS"):content.find("var M_TOTAL_N")])) - set(groups))
+              if missing_groups:
+                  raise SystemExit(f"Manifest missing application groups: {missing_groups}")
+
+              # Empty chunks are valid when a first-letter bucket contains no terms.
+              for rel in sorted(expected):
+                  target = data / rel
+                  if not target.exists():
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      target.write_text("", encoding="utf-8")
+
+              # Keep both Android and web copies aligned with the exact source counts.
+              for gid, meta in groups.items():
+                  pattern = rf'(id: "{re.escape(gid)}"[^\n]*?\bn:\s*)\d+'
+                  content, count = re.subn(pattern, lambda m: m.group(1) + str(int(meta["n"])), content, count=1)
+                  if count != 1:
+                      raise SystemExit(f"Could not synchronize count for {gid} in {path}")
+              content, count = re.subn(r'var M_DATA_VER = "\d+";', 'var M_DATA_VER = "2";', content, count=1)
+              if count != 1:
+                  raise SystemExit(f"Could not bump dictionary cache version in {path}")
+              path.write_text(content, encoding="utf-8")
+
+          # Verify every expected chunk is present after the copy.
+          html = html_paths[0].read_text(encoding="utf-8")
+          raw = re.search(r'var M_FILES = "([^"]+)";', html).group(1)
+          expected = set()
+          for segment in raw.split("|"):
+              key, letters = segment.split(":", 1)
+              directory, group = key.split("/", 1)
+              expected.update(f"{directory}/{group}/{letter}.txt" for letter in letters)
+          missing = [p for p in sorted(expected) if not (data / p).is_file()]
+          if missing:
+              raise SystemExit(f"Missing required chunks: {missing[:20]} (total {len(missing)})")
+
+          print(f"Manifest groups: {len(groups)}")
+          print(f"Required chunks verified: {len(expected)}")
+          print(f"Manifest entry counts: {sum(int(v['n']) for v in groups.values()):,}")
+          print(f"Data files copied: {sum(1 for p in data.rglob('*.txt'))}")
+          PY
+
+      - name: Check and commit synchronized data
+        shell: bash
+        run: |
+          set -euo pipefail
+          git diff --check
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add translator-data prayer-times.html app/src/main/assets/prayer-times.html
+          if git diff --cached --quiet; then
+            echo "No data changes were required."
+          else
+            git commit -m "Complete translator dictionary data integration"
+            git push origin HEAD:integrate-translator-data-complete-20261230
+          fi
