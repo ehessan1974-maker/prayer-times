@@ -13334,6 +13334,15 @@ function mXhr(url, cb) {
     setTimeout(function () { if (!done) { done = true; cb("مهلة"); try { x.abort(); } catch (e) {} } }, 25000);
   } catch (e) { if (!done) { done = true; cb("شبكة"); } }
 }
+function mXhrFallback(path, cb, index) {
+  var i = typeof index === "number" ? index : 0;
+  if (i >= M_BASES.length) { cb("تعذر تحميل بيانات القاموس"); return; }
+  var url = M_BASES[i] + path + (i === 0 ? "?v=" + M_DATA_VER : "");
+  mXhr(url, function (err, txt) {
+    if (!err) { cb(null, txt); return; }
+    mXhrFallback(path, cb, i + 1);
+  });
+}
 function mPrep(txt, isAr) { // أسطر نصية -> مصفوفات متوازية (كلمة/معنى) + مفاتيح مرتبة للبحث الثنائي
   var lines = txt.split("\n"), ks = [], ws = [], ts = [], i;
   for (i = 0; i < lines.length; i++) {
@@ -13358,12 +13367,9 @@ function mLoad(grp, dir, letter, isAr, cb) { // v26.38: الجهاز أولاً 
   if (mCache[key]) { cb(null, mCache[key]); return; }
   ddbGet("chunks", key, function (e0, d0) {
     if (!e0 && d0 && d0.ks) { mCachePut(key, d0); cb(null, d0); return; }
-    mXhr(M_BASES[0] + key + ".txt?v=" + M_DATA_VER, function (e1, t1) {
-      if (!e1) { mStoreChunk(key, isAr, t1, cb); return; }
-      mXhr(M_BASES[1] + key + ".txt", function (e2, t2) {
-        if (!e2) { mStoreChunk(key, isAr, t2, cb); return; }
-        cb(e2);
-      });
+    mXhrFallback(key + ".txt", function (err, txt) {
+      if (!err) { mStoreChunk(key, isAr, txt, cb); return; }
+      cb(err);
     });
   });
 }
@@ -13625,10 +13631,9 @@ function mDlPump() {
     }
     mDlTimer = setTimeout(function () { trDlRefresh(); mDlPump(); }, 300); // معدل مهذب — لا إغراق للشبكة
   };
-  mXhr(M_BASES[0] + it.k + ".txt?v=" + M_DATA_VER, function (e1, t1) {
-    if (!e1) { done(null, t1); return; }
-    mXhr(M_BASES[1] + it.k + ".txt", function (e2, t2) { done(e2, e2 ? null : t2); }, function () { done("x", null); });
-  }, function () { done("x", null); });
+  mXhrFallback(it.k + ".txt", function (err, txt) {
+    done(err, err ? null : txt);
+  });
 }
 function trDlRefresh() { try { if (el("trDlWin") && el("trDlWin").className.indexOf("open") >= 0) trDlRender(); } catch (e) {} }
 function trDlOpen() { trDlRender(); try { el("trDlWin").classList.add("open"); } catch (e) {} }
