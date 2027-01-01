@@ -119,6 +119,7 @@ public class AlarmScheduler {
             i.putExtra("text", a.optString("text", ""));
             i.putExtra("notifId", a.optInt("notifId", 3000));
             i.putExtra("requestCode", code);
+            i.putExtra("triggerAtMs", a.optLong("triggerAtMs", 0L));
         } catch (Exception e) {}
         return PendingIntent.getBroadcast(ctx, code, i, piFlags());
     }
