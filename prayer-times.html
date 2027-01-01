@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Noto+Naskh+Arabic:wght@400;500;700&display=swap" media="print" onload="this.media='all';">
-<title>🕌 مواقيت الصلاة v26.56</title>
+<title>🕌 مواقيت الصلاة v26.62</title>
 <!-- v26.11: بحث شامل في كل كتب الأحاديث — خيار «كل الكتب» افتراضياً في البحث مع تحميل الفهارس بالتوازي مرة واحدة لكل جلسة وعرض النتائج مجمّعة حسب الكتاب مع الانتقال المباشر لأي كتاب -->
 <!-- v13: طريقة الحساب (22 طريقة + مذهب العصر) + بحث عالمي عن المدن (Open-Meteo) + اسم الموقع التلقائي -->
 <!-- v14: بوصلة القبلة التفاعلية (حساس الاتجاه + زاوية القبلة الدقيقة نحو مكة) + الوضع الليلي/النهاري مع حفظ التفضيل -->
@@ -7756,7 +7756,12 @@ function updateStopButton() {
   if (window.AndroidPrayer) btn.style.display = playing ? "" : "none";
 }
 
-// التقاط المنبهات الفائتة: تتبّع آخر فحص حتى تُطلَق الأحداث التي عبرت أثناء تجمّد الصفحة في الخلفية (سماحية 120 ثانية)
+// فحص التنبيهات عند موعدها فقط: لا نعوّض أي تنبيه فات بسبب تجمّد الصفحة أو قفزة ساعة الاختبار.
+var ALERT_ON_TIME_TOLERANCE_MS = 1500; // هامش تقني صغير لدورة الفحص التي تعمل كل ثانية
+function _isAlertOnTime(triggerMs, previousMs, currentMs) {
+  return previousMs < triggerMs && currentMs >= triggerMs &&
+    currentMs - triggerMs <= ALERT_ON_TIME_TOLERANCE_MS;
+}
 var lastReminderTick = 0;
 function checkReminders(nowMs) {
   var _tickPrev = lastReminderTick ? lastReminderTick : (nowMs - 1000);
@@ -7767,8 +7772,7 @@ function checkReminders(nowMs) {
   var dateStr = now.toDateString();
   var WINDOW = 5000;
   var IQAMA_WINDOW = 5000;
-  // v26.52+ (نسخة الويب): نافذة التقاط الأذان/الإقامة/الشروق — 10 دقائق في وضع الاختبار لتسمح بقفزات +10 د، ودقيقتان خارج الاختبار كما كان
-  var _testWin = (testMode && !hasNative) ? 600000 : 120000;
+  // لا توجد نافذة التقاط متأخر؛ كل تنبيه لا يعمل إلا عند عبور موعده مباشرة.
 
   for (var i = 0; i < PRAYER_ORDER.length; i++) {
     var k = PRAYER_ORDER[i], t = prayerTimings[k]; if (!t) continue;
@@ -7786,7 +7790,7 @@ function checkReminders(nowMs) {
         var reminder15Ms = 15 * 60 * 1000;
         var pre15Key = k + "-pre15-" + dateStr;
         var trig15Ms = prayerMs - reminder15Ms;
-        if (_tickPrev < trig15Ms && nowMs >= trig15Ms && !preAdhanPlayed.has(pre15Key)) {
+        if (_isAlertOnTime(trig15Ms, _tickPrev, nowMs) && !preAdhanPlayed.has(pre15Key)) {
           if (nowMs < prayerMs) {
             preAdhanPlayed.add(pre15Key); // v26.52+: المفتاح يُستهلك عند التشغيل الفعلي — القفز فوق وقت الصلاة في الاختبار لا يبتلع التنبيه
             var label15 = (k === "Sunrise") ? "\u0634\u0631\u0648\u0642 \u0627\u0644\u0634\u0645\u0633" : "\u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k];
@@ -7799,7 +7803,7 @@ function checkReminders(nowMs) {
         var reminder10Ms = 10 * 60 * 1000;
         var pre10Key = k + "-pre10-" + dateStr;
         var trig10Ms = prayerMs - reminder10Ms;
-        if (_tickPrev < trig10Ms && nowMs >= trig10Ms && !preAdhanPlayed.has(pre10Key)) {
+        if (_isAlertOnTime(trig10Ms, _tickPrev, nowMs) && !preAdhanPlayed.has(pre10Key)) {
           if (nowMs < prayerMs) {
             preAdhanPlayed.add(pre10Key); // v26.52+: المفتاح يُستهلك عند التشغيل الفعلي
             var label10 = (k === "Sunrise") ? "\u0634\u0631\u0648\u0642 \u0627\u0644\u0634\u0645\u0633" : "\u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k];
@@ -7812,7 +7816,7 @@ function checkReminders(nowMs) {
         var reminder5Ms = 5 * 60 * 1000;
         var pre5Key = k + "-pre5-" + dateStr;
         var trig5Ms = prayerMs - reminder5Ms;
-        if (_tickPrev < trig5Ms && nowMs >= trig5Ms && !preAdhanPlayed.has(pre5Key)) {
+        if (_isAlertOnTime(trig5Ms, _tickPrev, nowMs) && !preAdhanPlayed.has(pre5Key)) {
           if (nowMs < prayerMs) {
             preAdhanPlayed.add(pre5Key); // v26.52+: المفتاح يُستهلك عند التشغيل الفعلي
             var label5 = (k === "Sunrise") ? "\u0634\u0631\u0648\u0642 \u0627\u0644\u0634\u0645\u0633" : "\u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k];
@@ -7828,7 +7832,7 @@ function checkReminders(nowMs) {
     if (!hasNative && k === "Fajr" && isFastingForOffset(0)) {
       var sh90W = prayerMs - SAHOOR_90_LEAD_MS;
       var sh90Key = "Fajr-sahoor90-" + dateStr;
-      if (_tickPrev < sh90W && nowMs >= sh90W && !preAdhanPlayed.has(sh90Key)) {
+      if (_isAlertOnTime(sh90W, _tickPrev, nowMs) && !preAdhanPlayed.has(sh90Key)) {
         if (nowMs < prayerMs) {
           preAdhanPlayed.add(sh90Key); // استهلاك عند التشغيل الفعلي فقط — لا تكرار مع إعادة التحميل
           showNotification("🌙 بدأ الآن وقت السحور — باقي ساعة ونصف على أذان الفجر");
@@ -7837,7 +7841,7 @@ function checkReminders(nowMs) {
       }
       var sh60W = prayerMs - SAHOOR_60_LEAD_MS;
       var sh60Key = "Fajr-sahoor60-" + dateStr;
-      if (_tickPrev < sh60W && nowMs >= sh60W && !preAdhanPlayed.has(sh60Key)) {
+      if (_isAlertOnTime(sh60W, _tickPrev, nowMs) && !preAdhanPlayed.has(sh60Key)) {
         if (nowMs < prayerMs) {
           preAdhanPlayed.add(sh60Key);
           showNotification("🌙 بدأ الآن وقت السحور — باقي ساعة واحدة على أذان الفجر");
@@ -7849,7 +7853,7 @@ function checkReminders(nowMs) {
       for (var ew = 0; ew < ektListW.length; ew++) {
         var ektW = prayerMs - ektListW[ew] * 60 * 1000 + (set.alarm ? FASTING_EKTARAB_DELAY_MS : 0);
         var ektKeyW = "Fajr-ektarab-" + ektListW[ew] + "-" + dateStr;
-        if (_tickPrev < ektW && nowMs >= ektW && !preAdhanPlayed.has(ektKeyW)) {
+        if (_isAlertOnTime(ektW, _tickPrev, nowMs) && !preAdhanPlayed.has(ektKeyW)) {
           if (nowMs < prayerMs) {
             preAdhanPlayed.add(ektKeyW);
             showNotification("🌙 اقترب أذان الفجر — بعد " + ektUnitsW[ektListW[ew]]);
@@ -7862,7 +7866,7 @@ function checkReminders(nowMs) {
     if (!hasNative && k === "Maghrib" && isFastingForOffset(0)) {
       var fmW = prayerMs - FASTING_MAGHRIB_LEAD_MS;
       var fmKey = "Maghrib-fastlead-" + dateStr;
-      if (_tickPrev < fmW && nowMs >= fmW && !preAdhanPlayed.has(fmKey)) {
+      if (_isAlertOnTime(fmW, _tickPrev, nowMs) && !preAdhanPlayed.has(fmKey)) {
         if (nowMs < prayerMs) {
           preAdhanPlayed.add(fmKey);
           showNotification("🌙 حان الآن موعد أذان المغرب — بعد 7 ثوانٍ");
@@ -7875,7 +7879,7 @@ function checkReminders(nowMs) {
       if (set.alarm) {
         var srKey = "Sunrise-alert-" + dateStr;
         if (nowMs >= prayerMs && !sunrisePlayed.has(srKey)) {
-          if (nowMs - prayerMs <= _testWin && _tickPrev < prayerMs) {
+          if (_isAlertOnTime(prayerMs, _tickPrev, nowMs)) {
             sunrisePlayed.add(srKey); // v26.52+: نافذة موسعة + استهلاك عند التشغيل فقط
             showNotification("\u2600\uFE0F \u062D\u0627\u0646 \u0648\u0642\u062A \u0634\u0631\u0648\u0642 \u0627\u0644\u0634\u0645\u0633");
             if (hasNative) {
@@ -7888,7 +7892,7 @@ function checkReminders(nowMs) {
       if (set.adhan) {
         var adhanKey = k + "-adhan-" + dateStr;
         if (nowMs >= prayerMs && !adhanPlayed.has(adhanKey)) {
-          if (nowMs - prayerMs <= _testWin && _tickPrev < prayerMs) {
+          if (_isAlertOnTime(prayerMs, _tickPrev, nowMs)) {
             adhanPlayed.add(adhanKey); // v26.52+: نافذة موسعة + استهلاك عند التشغيل فقط
             currentAdhanPrayer = k;
             showNotification("\uD83C\uDFE4 \u062D\u0627\u0646 \u0648\u0642\u062A \u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k] + " - \u0627\u0644\u0623\u0630\u0627\u0646");
@@ -7912,9 +7916,8 @@ function checkReminders(nowMs) {
       if (!hasNative && set.dua) {
         var duaMs = prayerMs + 210000;
         var duaKey = k + "-dua-" + dateStr;
-        var duaCatchWindow = (testMode ? 20 : 2) * 60 * 1000;
         if (nowMs >= duaMs && !duaPlayed.has(duaKey)) {
-          if (nowMs - duaMs <= duaCatchWindow && _tickPrev < duaMs) {
+          if (_isAlertOnTime(duaMs, _tickPrev, nowMs)) {
             duaPlayed.add(duaKey);
             showNotification("🤲 الدعاء بعد الأذان - صلاة " + PRAYER_NAMES[k]);
             if (_anyAudioActive) { try { stopAllAudio(); } catch(eD) {} }
@@ -7927,7 +7930,7 @@ function checkReminders(nowMs) {
         var iqMs = prayerMs + (iqamaOffsets[k] || 10) * 60000;
         var iqKey = k + "-iqama-" + dateStr;
         if (nowMs >= iqMs && !iqamaPlayedSet.has(iqKey)) {
-          if (nowMs - iqMs <= _testWin && _tickPrev < iqMs) {
+          if (_isAlertOnTime(iqMs, _tickPrev, nowMs)) {
           iqamaPlayedSet.add(iqKey); // v26.52+: نافذة موسعة + استهلاك عند التشغيل فقط
           showNotification("\u23F0 \u062D\u0627\u0646 \u0648\u0642\u062A \u0625\u0642\u0627\u0645\u0629 \u0635\u0644\u0627\u0629 " + PRAYER_NAMES[k]);
           if (hasNative) {
@@ -7986,7 +7989,7 @@ function fireLastThirdIfDue(maghribDayObj, nowMs, tickPrev) {
   var fjMs = timingMsForDate(nxt, "Fajr");
   if (fjMs === null || nowMs >= fjMs) return;
   var ltKey = "lastThird-" + maghribDayObj.getFullYear() + "-" + (maghribDayObj.getMonth() + 1) + "-" + maghribDayObj.getDate();
-  if (tickPrev < trigMs && nowMs >= trigMs && !preAdhanPlayed.has(ltKey)) {
+  if (_isAlertOnTime(trigMs, tickPrev, nowMs) && !preAdhanPlayed.has(ltKey)) {
     preAdhanPlayed.add(ltKey); // استهلاك عند التشغيل الفعلي فقط — إعادة التحميل أو تجمّد الصفحة لا يعيد الصوت
     showNotification("🌙 بدء الآن الثلث الأخير من الليل");
     playFastingAudio("lastThirdAudio", 5000);
@@ -14328,7 +14331,7 @@ var UPDATE_SOURCE_URLS = [
 ];
 var APP_VERSION_KEY = "pt-app-version";
 var APP_VERSION_CHECK_INTERVAL = 60 * 1000; // كل دقيقة (v20.2: تقليل الفاصل لتسريع التحديث)
-var CURRENT_APP_VERSION = "26.61"; // النسخة الحالية — تُقارن مع version.json على GitHub (v26.55: ميزة «📤 مشاركة بيانات الخانة المتحركة» بطلب المستخدم — زر جديد في صف الأزرار العلوي بجوار 📐 و⏩ يفتح نافذة مشاركة بثلاثة تبويبات: «المقطع الحالي» (الظاهر أعلى الخانة الآن بنفس منطق مرساة القراءة) و«مقطع تختاره» (اختيار قسم ثم الضغط على أي مقطع من قائمته بنفس ترتيب الخانة) و«قسم كامل» (كل مقاطع القسم مرقّمة في رسالة واحدة) — نص المشاركة ينظّف من وسوم الصور/الفيديو المدمجة (تستبدل بإيموجي) وأكواد HTML وينتهي بتذييل التطبيق ورابط صفحة التحميل، وصندوق النص قابل للتعديل قبل المشاركة — طرق المشاركة: «📤 مشاركة» الأصلية عبر Web Share API (ورقة مشاركة الجهاز بكل تطبيقاتها) عند توفرها، وروابط مباشرة لواتساب وتلغرام وإكس وفيسبوك تُفتح بجسر الأندرويد AndroidPrayer.openExternalUrl في الـAPK أو تبويب جديد في المتصفح، ونسخ للحافظة عبر AndroidPrayer.copyText أو Clipboard API أو القص اليدوي — كل ذلك بأنماط داكنة مطابقة للوضع الليلي) — (v26.54: زرّا التحكم بخانة البيانات المتحركة بطلب المستخدم — 📐 زر ارتفاع الخانة بجانب صف الأزرار العلوي: ضغطة أولى تكبّر الخانة نحو الأسفل ×2 وضغطة ثانية ×3 وضغطة ثالثة تعيد الحجم الأصلي — وخط البطاقة يكبر مع كل مستوى (×1.4 ثم ×1.8) على الجوال والشاشات الكبيرة ووضع الشاشة الذكية معاً لتكون القراءة أسلس فعلاً — ⏩ زر سرعة مرور البيانات في الصف نفسه: دورة بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2 ثم تعود للبطيء — شارة صغيرة على كل زر تعرض المستوى الحالي وتشرح تلميح الزر التفاصيل — تغيير السرعة أو الحجم لا يقفز بالموضع: الحركة تُستأنف من الموضع البصري نفسه بأسلوب استعادة السحب (delay سالب يحفظ نسبة التقدم) — الاختياران يُحفظان محلياً ويعودان عند كل فتح — يعملان مع الإيقاف المؤقت وأثناء السحب دون تعارض) — (v26.53: وضع الصيام والثلث الأخير بطلب المستخدم — قسم جديد «🌙 إعدادات وضع الصيام» بمفتاح «تفعيل وضع الصيام» وأولوية واضحة: الاختيار اليدوي يُحفظ حتى بداية الشهر الهجري التالي ثم يعود للتلقائي (تفعيل تلقائي عند دخول رمضان وإيقاف عند خروجه افتراضياً) — أصوات الصيام الأربعة: «حان الآن موعد أذان المغرب» قبل الأذان بـ7 ثوانٍ، السحور بساعة ونصف وبساعة قبل الفجر (ملفات عربية جديدة في public)، و«اقترب أذان الفجر» ektarabalfajr.mp3 بتوقيته السابق 15/10/5 د — كلها ضمن وضع الصيام فقط — وإلغاء الصوت القديم hanawaktalsahoor.mp3 نهائياً — وتنبيه جديد مستقل «بدء الآن الثلث الأخير من الليل» يعمل طوال العام في قسم الأصوات الروتينية: المغرب + ثلثا مدة الليل من المواقيت الفعلية مع عبور منتصف الليل ومرة واحدة في الليلة) — (v26.52: ميزة «تنبيهات شهر رمضان» بطلب المستخدم — قبل أذان الفجر بـ60 دقيقة يطلق صوت «ها هو وقت السحور» hanawaktalsahoor.mp3 وقبل الفجر بـ15 و10 و5 دقائق يطلق صوت «اقترب أذان الفجر» ektarabalfajr.mp3 فور انتهاء التنبيه الأساسي مباشرة (تأخير 12 ثانية) — تعمل في رمضان فقط وتُدار من قسم جديد في الإعدادات «🌙 تنبيهات شهر رمضان» بمفتاحي تفعيل مستقلين محفوظين محلياً — وتعمل في الجدولة الأصلية للـAPK وفي نسخة الويب معاً) — (v26.51: إصلاحان بطلب المستخدم — «⏹ إيقاف الصوت» يبدأ الترجمة فوراً بدون ضغط «ترجمة» (كان onend يفحص trMicOn بعد تصفيره فلا يترجم عند الإيقاف اليدوي) — و«⇄ تبديل الاتجاه» لم يعد ينقل النص الإرشادي «ستظهر الترجمة هنا…» من خانة الناتج الفارغة إلى خانة الإدخال كنص فعلي) — (v26.50: ميزة «🖼️ صورة» — زر جديد بجوار «📷 تصوير» يختار صورة محفوظة على الجهاز (معرض/ملفات) ويقرأ نصها ويرجمه فوراً بنفس محرك التصوير) — (v26.49: إصلاح جذري لزر «🎤 صوت» الذي لم يعمل على الكومبيوتر والموبايل — حذف حاجز getUserMedia السابق لبدء التعرف + رسالة خاصة لمن يفتح التطبيق كملف محلي + فحص وجود مايك + رسائل إرشادية أدق + تنبيه واضح عند «نطق» بلا نص + تحديث رابط APK في بطاقة الإنقاذ) — (v26.48: ميزة «📄 مستند» — ترجمة ملف كامل TXT أو Word .docx أو PDF من داخل المترجم: استخراج النص ثم ترجمته جزءاً جزءاً مع عرض تدريجي ونسبة الإنجاز وحد 12 ميغابايت و60 صفحة) — (v26.47: إصلاح «📷 تصوير» الذي لم يُظهر ترجمة — مهلة مراقبة 120 ثانية + إظهار نسبة كل مرحلة من مراحل القراءة + خادم نسخ احتياطي عبر الإنترنت يعمل تلقائياً عند تعذّر المحرك المحلي أو قِدم المتصفح) — (v26.46: زر «📷 تصوير» يفتح كاميرا الجهاز مباشرة في تطبيق الأندرويد 26.46 + تصغير الصورة تلقائياً قبل التعرف لتوفير الذاكرة على الأجهزة الضعيفة + فحص قِدم المتصفح ورسائل إرشادية عند عدم فتح الكاميرا) — (v26.44: زرّا «ناطق» في المترجم صارا «نطق» بطلب المستخدم — توحيداً مع زر «نطق» في بطاقة القاموس) — (v26.43: القاموس العام يعمل في الاتجاه عربي→إنكليزي — سد فجوة الكلمات الشائعة +61,836 مدخلاً) — (v26.42: أزرار نطق/نسخ تحت خانة الترجمة الأولى + خانة ثانية للمعاني) — (v26.40: بطاقة النتيجة بلا أمثلة نهائياً — المعنى + الفونيتيكس + زر نطق الكلمة الإنجليزية + نسخ + بحث موسع + نوع الكلمة بالإنكليزية + نجوم تفضيل 1-5 لكل معنى تُحفظ دائماً وتتحكم بترتيب النتائج كخيارات مفضلة — وأزرار استبدال/تحقق وعدّل/تجاهل عند الاختلاف مع ترجمة جوجل بنفس النمط الجاري)
+var CURRENT_APP_VERSION = "26.62"; // النسخة الحالية — تُقارن مع version.json على GitHub (v26.55: ميزة «📤 مشاركة بيانات الخانة المتحركة» بطلب المستخدم — زر جديد في صف الأزرار العلوي بجوار 📐 و⏩ يفتح نافذة مشاركة بثلاثة تبويبات: «المقطع الحالي» (الظاهر أعلى الخانة الآن بنفس منطق مرساة القراءة) و«مقطع تختاره» (اختيار قسم ثم الضغط على أي مقطع من قائمته بنفس ترتيب الخانة) و«قسم كامل» (كل مقاطع القسم مرقّمة في رسالة واحدة) — نص المشاركة ينظّف من وسوم الصور/الفيديو المدمجة (تستبدل بإيموجي) وأكواد HTML وينتهي بتذييل التطبيق ورابط صفحة التحميل، وصندوق النص قابل للتعديل قبل المشاركة — طرق المشاركة: «📤 مشاركة» الأصلية عبر Web Share API (ورقة مشاركة الجهاز بكل تطبيقاتها) عند توفرها، وروابط مباشرة لواتساب وتلغرام وإكس وفيسبوك تُفتح بجسر الأندرويد AndroidPrayer.openExternalUrl في الـAPK أو تبويب جديد في المتصفح، ونسخ للحافظة عبر AndroidPrayer.copyText أو Clipboard API أو القص اليدوي — كل ذلك بأنماط داكنة مطابقة للوضع الليلي) — (v26.54: زرّا التحكم بخانة البيانات المتحركة بطلب المستخدم — 📐 زر ارتفاع الخانة بجانب صف الأزرار العلوي: ضغطة أولى تكبّر الخانة نحو الأسفل ×2 وضغطة ثانية ×3 وضغطة ثالثة تعيد الحجم الأصلي — وخط البطاقة يكبر مع كل مستوى (×1.4 ثم ×1.8) على الجوال والشاشات الكبيرة ووضع الشاشة الذكية معاً لتكون القراءة أسلس فعلاً — ⏩ زر سرعة مرور البيانات في الصف نفسه: دورة بطيء ½× ← عادية ×1 ← سريعة ×1.5 ← أسرع ×2 ثم تعود للبطيء — شارة صغيرة على كل زر تعرض المستوى الحالي وتشرح تلميح الزر التفاصيل — تغيير السرعة أو الحجم لا يقفز بالموضع: الحركة تُستأنف من الموضع البصري نفسه بأسلوب استعادة السحب (delay سالب يحفظ نسبة التقدم) — الاختياران يُحفظان محلياً ويعودان عند كل فتح — يعملان مع الإيقاف المؤقت وأثناء السحب دون تعارض) — (v26.53: وضع الصيام والثلث الأخير بطلب المستخدم — قسم جديد «🌙 إعدادات وضع الصيام» بمفتاح «تفعيل وضع الصيام» وأولوية واضحة: الاختيار اليدوي يُحفظ حتى بداية الشهر الهجري التالي ثم يعود للتلقائي (تفعيل تلقائي عند دخول رمضان وإيقاف عند خروجه افتراضياً) — أصوات الصيام الأربعة: «حان الآن موعد أذان المغرب» قبل الأذان بـ7 ثوانٍ، السحور بساعة ونصف وبساعة قبل الفجر (ملفات عربية جديدة في public)، و«اقترب أذان الفجر» ektarabalfajr.mp3 بتوقيته السابق 15/10/5 د — كلها ضمن وضع الصيام فقط — وإلغاء الصوت القديم hanawaktalsahoor.mp3 نهائياً — وتنبيه جديد مستقل «بدء الآن الثلث الأخير من الليل» يعمل طوال العام في قسم الأصوات الروتينية: المغرب + ثلثا مدة الليل من المواقيت الفعلية مع عبور منتصف الليل ومرة واحدة في الليلة) — (v26.52: ميزة «تنبيهات شهر رمضان» بطلب المستخدم — قبل أذان الفجر بـ60 دقيقة يطلق صوت «ها هو وقت السحور» hanawaktalsahoor.mp3 وقبل الفجر بـ15 و10 و5 دقائق يطلق صوت «اقترب أذان الفجر» ektarabalfajr.mp3 فور انتهاء التنبيه الأساسي مباشرة (تأخير 12 ثانية) — تعمل في رمضان فقط وتُدار من قسم جديد في الإعدادات «🌙 تنبيهات شهر رمضان» بمفتاحي تفعيل مستقلين محفوظين محلياً — وتعمل في الجدولة الأصلية للـAPK وفي نسخة الويب معاً) — (v26.51: إصلاحان بطلب المستخدم — «⏹ إيقاف الصوت» يبدأ الترجمة فوراً بدون ضغط «ترجمة» (كان onend يفحص trMicOn بعد تصفيره فلا يترجم عند الإيقاف اليدوي) — و«⇄ تبديل الاتجاه» لم يعد ينقل النص الإرشادي «ستظهر الترجمة هنا…» من خانة الناتج الفارغة إلى خانة الإدخال كنص فعلي) — (v26.50: ميزة «🖼️ صورة» — زر جديد بجوار «📷 تصوير» يختار صورة محفوظة على الجهاز (معرض/ملفات) ويقرأ نصها ويرجمه فوراً بنفس محرك التصوير) — (v26.49: إصلاح جذري لزر «🎤 صوت» الذي لم يعمل على الكومبيوتر والموبايل — حذف حاجز getUserMedia السابق لبدء التعرف + رسالة خاصة لمن يفتح التطبيق كملف محلي + فحص وجود مايك + رسائل إرشادية أدق + تنبيه واضح عند «نطق» بلا نص + تحديث رابط APK في بطاقة الإنقاذ) — (v26.48: ميزة «📄 مستند» — ترجمة ملف كامل TXT أو Word .docx أو PDF من داخل المترجم: استخراج النص ثم ترجمته جزءاً جزءاً مع عرض تدريجي ونسبة الإنجاز وحد 12 ميغابايت و60 صفحة) — (v26.47: إصلاح «📷 تصوير» الذي لم يُظهر ترجمة — مهلة مراقبة 120 ثانية + إظهار نسبة كل مرحلة من مراحل القراءة + خادم نسخ احتياطي عبر الإنترنت يعمل تلقائياً عند تعذّر المحرك المحلي أو قِدم المتصفح) — (v26.46: زر «📷 تصوير» يفتح كاميرا الجهاز مباشرة في تطبيق الأندرويد 26.46 + تصغير الصورة تلقائياً قبل التعرف لتوفير الذاكرة على الأجهزة الضعيفة + فحص قِدم المتصفح ورسائل إرشادية عند عدم فتح الكاميرا) — (v26.44: زرّا «ناطق» في المترجم صارا «نطق» بطلب المستخدم — توحيداً مع زر «نطق» في بطاقة القاموس) — (v26.43: القاموس العام يعمل في الاتجاه عربي→إنكليزي — سد فجوة الكلمات الشائعة +61,836 مدخلاً) — (v26.42: أزرار نطق/نسخ تحت خانة الترجمة الأولى + خانة ثانية للمعاني) — (v26.40: بطاقة النتيجة بلا أمثلة نهائياً — المعنى + الفونيتيكس + زر نطق الكلمة الإنجليزية + نسخ + بحث موسع + نوع الكلمة بالإنكليزية + نجوم تفضيل 1-5 لكل معنى تُحفظ دائماً وتتحكم بترتيب النتائج كخيارات مفضلة — وأزرار استبدال/تحقق وعدّل/تجاهل عند الاختلاف مع ترجمة جوجل بنفس النمط الجاري)
 /* v26.8: العنوان وشارة الرأس تُبنى دائماً من CURRENT_APP_VERSION — تطابق مضمون بين المعروض والنسخة الفعلية */
 try {
   document.title = "🕌 مواقيت الصلاة v" + CURRENT_APP_VERSION;

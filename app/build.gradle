@@ -11,8 +11,8 @@ android {
         minSdk 19
         targetSdk 34
         // v26.52 كانت versionCode=2652 — نزيد بنفس النمط
-        versionCode 2661
-        versionName "26.61"
+        versionCode 2662
+        versionName "26.62"
     }
 
     signingConfigs {
