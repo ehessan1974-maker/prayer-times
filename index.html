@@ -2940,7 +2940,10 @@ function renderWebQR() { _renderQRTo("qrWeb", WEB_APP_URL); }
       var cTxt = document.getElementById("changelogText");
       var cVer = document.getElementById("changelogVer");
       if (cBox && cTxt) {
-        cTxt.textContent = info.changelog;
+        cTxt.textContent = Array.isArray(info.changelog)
+          ? info.changelog.map(function(item) { return "• " + String(item); }).join("\n")
+          : String(info.changelog);
+        cTxt.style.whiteSpace = "pre-line";
         if (cVer) cVer.textContent = ver;
         cBox.style.display = "block";
       }
