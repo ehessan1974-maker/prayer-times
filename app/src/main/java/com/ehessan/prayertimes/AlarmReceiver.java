@@ -28,6 +28,11 @@ public class AlarmReceiver extends BroadcastReceiver {
             scheduleMaintenance(ctx);
             return;
         }
+        // إسقاط أي منبّه وصل بعد موعده؛ لا نشغّل أصواتاً فائتة عند استيقاظ الجهاز أو تأخر النظام.
+        long triggerAtMs = intent.getLongExtra("triggerAtMs", 0L);
+        long latenessMs = System.currentTimeMillis() - triggerAtMs;
+        if (triggerAtMs <= 0L || latenessMs < -1500L || latenessMs > 1500L) return;
+
         AlarmScheduler.createChannels(ctx);
         String audioFile = intent.getStringExtra("audioFile");
         String title = intent.getStringExtra("title");
