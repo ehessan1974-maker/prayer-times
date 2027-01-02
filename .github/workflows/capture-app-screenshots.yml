@@ -1,11 +1,9 @@
 name: التقاط صور حقيقية من التطبيق
 
 on:
-  pull_request:
-    paths:
-      - "app/**"
-      - "prayer-times.html"
-      - ".github/workflows/capture-app-screenshots.yml"
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
